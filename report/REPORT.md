@@ -1,42 +1,53 @@
-# BkitEvsim Performance Evaluation Report: Node.js, Bun, and Java Loom
+# BkitEvsim Performance Evaluation Report: Event Loop, Multi-Kernel-Thread, and Multi-Virtual-Thread Concurrency Mechanisms
 
-**Course:** CO3007 — System Performance Evaluation (HCMUT / VNU-HCM)  
-**Framework:** `BkitEvsim` Discrete-Event Simulation (Python `3.14.2`, `numpy 2.4.5`, `scipy 1.17.1`, `pandas 3.0.3`)  
-**Dataset:** `660` factorial replications (`10` Common Random Numbers seeds `[1000..1009]` $\times$ `3` runtimes $\times$ `22` operating points) + `40` analytical validation runs, executed in `95.99s` wall time.
-
----
-
-## 1. Executive Summary & Workload Winner Matrix
-
-Using the **BkitEvsim** discrete-event simulator, we evaluated **Node.js** (single JS event loop + `libuv` pool), **Bun** (multi-kernel-thread Zig + JavaScriptCore + native async I/O), and **Java Loom** ($M:N$ virtual threads on `ForkJoinPool` carriers) across five controlled workloads and closed-form queueing baselines.
-
-| Scenario | Primary Stress Mechanism | Winner (Perf / Tail) | Key Quantitative Evidence (`n=10`, 95% t-CI) |
-| :--- | :--- | :--- | :--- |
-| **1. I/O-Bound Gateway** (`io_bound_gateway`) | High concurrency ($\lambda \in [200, 3500]$ rps), 25 ms non-blocking I/O | **Bun / Java Loom** (tie on tput/p99; Bun lowest RAM) | Parity up to $2000$ rps ($p = 0.217$). At $3500$ rps, Node.js saturates at $2541.5 \pm 8.0$ rps (`p99 = 2049.22 ± 23.68 ms`, `217.17 MiB`); Bun & Loom sustain **$3497.5 \pm 12.0$ rps** (`p99 = 115.73` / `115.76 ms`, $p = 1.5 \times 10^{-17}$). |
-| **2. Mixed CPU + Async I/O** (`mixed_cpu_io`) | Interleaved compute ($4.0$ ms/req) exposing HoL blocking | **Bun** (lowest $\rho$ & latency; Loom close 2nd) | Node.js saturates past $200$ rps: at $300$ rps, Node.js drops to $229.0 \pm 2.8$ rps (`p99 = 1935.48 ms`) while Bun (`71.80 ms`, $\rho = 0.252$) and Loom (`72.26 ms`, $\rho = 0.276$) sustain **$301.6 \pm 3.8$ rps** ($p = 1.8 \times 10^{-11}$). |
-| **3. Blocking & Carrier Pinning** (`blocking_and_pinning`) | Blocking syscalls (`libuv` / worker retention) & `synchronized` pinning ($p \in [0, 0.5]$ at $300$ rps) | **Node.js** (isolated `libuv` pool protects loop at $p=0.50$) | At $p=0.50$, Node.js keeps `p99 = 110.03 ± 7.25 ms` (loop $\rho=0.265$), whereas shared 4-worker/carrier pools suffer contention: Bun `p99 = 179.44 ± 34.85 ms`, Loom `p99 = 164.60 ± 36.79 ms` (carrier $\rho=0.804$). |
-| **4. Bursty Saturation** (`bursty_saturation`) | 2-state MMPP ($350$ rps base, $5\times$ bursts), finite buffer $K \in \{128, 256, 512\}$ | **Bun** (lowest drop rate & peak memory) | At $K=256$: Bun drops **$4.26 \pm 2.18\%$** (`35.92 MiB`), Loom drops $5.49 \pm 1.80\%$ (`80.00 MiB`, $+0.50$ MiB vs $K=128$), Node.js drops $14.50 \pm 5.83\%$ (`53.00 MiB`, Welch $p = 0.00317$ vs Bun). |
-| **5. Figure 1 Queuing Network** (`queuing_network_async`) | Multi-stage feedback network (`IO` $\to$ `CPU` $\to$ `Printer`/`Disk`) | **Bun** (Loom statistically tied on throughput/sojourn) | At $\lambda=180$ rps ($3.79$ mean hops on Bun/Loom; $3.35$ on saturated Node.js): Node.js CPU saturates ($\rho=1.000$), capping throughput at $137.2$ rps (`sojourn p99 = 5546.82 ms`). Bun & Loom deliver **$179.4 \pm 3.0$ rps** (`157.69` / `161.01 ms`, $p = 4.7 \times 10^{-10}$). |
+**Course:** CO3007 — System Performance Evaluation (Ho Chi Minh City University of Technology, VNU-HCM)  
+**Design Authority:** Phase 1 Specification (`docs/design/main.pdf`) and Design Review (`docs/review_feedback.md`)  
+**Environment:** Python `3.14.2`, `numpy 2.4.5`, `scipy 1.17.1`, `pandas 3.0.3` (`10` parallel worker processes, `OMP_NUM_THREADS=1`)  
+**Dataset Scope:** `1,440` G14 factorial runs (`48` configs $\times$ `30` CRN seeds `[1000..1029]`) + `90` Table 22 $T$-sensitivity runs (`3` configs $\times$ `30` seeds) + `560` Section 11 validation runs (`V1–V5` + deterministic I/O checks, `10` seeds `[1000..1009]`) + `300` Section 10 reduction runs (`C1–C6c`) + `15` Jackson `pe5` runs (`2,405` checkpointed replications + deterministic/analytical checks in `2374.63s` wall time).
 
 ---
 
-## 2. Simulation Architecture & Calibrated Parameters
+## 1. Executive Summary
 
-BkitEvsim separates the **target asynchronous runtime models** (`bkitevsim/runtimes/`) from the **discrete-event engine** (`bkitevsim/core/`, `bkitevsim/dispatchers/`, `bkitevsim/queues/`). Every runtime model operates strictly in **simulation virtual time**, enforces monotonic causality, uses isolated per-seed `numpy.random.default_rng(seed)` streams for Common Random Numbers (CRN), and clips telemetry strictly to `[warmup_time, end_time]`.
+Using the **BkitEvsim** discrete-event simulation (DES) framework, we evaluated three asynchronous server concurrency mechanisms across the 10-step CO3007 methodology: **EL** (Event Loop, $c = 1$ CPU core, non-blocking I/O), **KT** (Multi-Kernel-Thread, $c = 4$ CPU cores, $T = 200$ OS threads held across I/O wait), and **VT** (Multi-Virtual-Thread, $c = 4$ carrier cores, unpinned Java 24+ JEP 491 model releasing carriers during I/O wait).
 
-### System Data & Control Flow
+1. **Answer to Research Question Q1 (Throughput $X$, Tail Latency $r_{95}$, and I/O Retention):**
+   - At **light and moderate offered load** ($\rho_1 \in \{0.5, 0.9\}$, $\lambda \in \{0.05, 0.09\}\text{ req/ms}$), all three mechanisms sustain full offered throughput ($X \approx \lambda$, $P_{\text{rej}} = 0.0000$) across every I/O ratio $f_{\text{IO}} \in \{0.2, 0.5, 0.9, 0.99\}$. However, **KT and VT deliver substantially lower $r_{95}$ than EL** ($26.88\text{ ms}$ vs. $297.34\text{ ms}$ at $f_{\text{IO}}=0.2, \rho_1=0.9$, Welch $p = 4.94 \times 10^{-30}$) because EL multiplexes all CPU phases onto $c=1$ core ($U = 0.8993$, $E[w_{\text{core}}] = 89.83\text{ ms}$), whereas KT and VT spread work across $c=4$ cores ($U = 0.2248$, $E[w_{\text{core}}] = 0.05\text{ ms}$).
+   - At **EL saturation** ($\rho_1 = 1.5$, $\lambda = 0.15\text{ req/ms}$), EL hits its single-core ceiling $X \approx 0.1000\text{ req/ms}$ ($U = 1.0000$, $P_{\text{rej}} \approx 0.3324\text{–}0.3333$, $E[r] \approx 9971\text{–}9982\text{ ms} \approx K/X$), while **KT and VT tie identically** at $X = 0.14994\text{ req/ms}$ ($P_{\text{rej}} = 0$, $U = 0.3748$) because mean concurrency remains below $T = 200$ ($E[n] \le 150.10$).
+   - At **high load and extreme I/O** ($f_{\text{IO}} = 0.99$, $\rho_1 = 3.0$, $E[d] = 990\text{ ms}$, $\lambda = 0.30\text{ req/ms}$), **KT and VT separate decisively**: offered concurrency ($\lambda(E[s_1]+E[d]+E[s_2]) = 300 > T = 200$) exhausts KT's OS thread pool. **VT wins** with $X = 0.30000 \pm 0.00026\text{ req/ms}$, $E[r] = 1005.40 \pm 0.75\text{ ms}$, $r_{95} = 2980.27 \pm 3.48\text{ ms}$, $P_{\text{rej}} = 0.0000$, and $U = 0.7500$; **KT drops to** $X = 0.19970 \pm 0.00015\text{ req/ms}$, $E[r] = 4997.91 \pm 3.81\text{ ms}$, $r_{95} = 6981.82 \pm 6.58\text{ ms}$, $P_{\text{rej}} = 0.3343 \pm 0.0008$, and **$U = 0.4994 \pm 0.0005$** (Welch $p = 2.42 \times 10^{-94}$ on $X$). Under zero-cost thread switching (G11), this single difference arises strictly from **KT holding an OS thread across I/O wait**.
+2. **Answer to Research Question Q2 (Overload Onset & Bottleneck Queue):**
+   - **EL** saturates at $\rho_1 = 1.0$ ($\lambda = 0.10\text{ req/ms}$); **`core_queue` grows first** ($E[n_{q,\text{core}}] = 8.08\text{–}8.10$ at $\rho_1=0.9 \to 897.98\text{–}998.20$ for $\rho_1 \ge 1.5$).
+   - **KT** exhibits two ceilings: its **thread ceiling** $X_{\max}^{\text{thread}} = T / (E[s_1]+E[d]+E[s_2])$ triggers first when $f_{\text{IO}} = 0.99$ ($\rho_1 = 2.0$, $X_{\max}^{\text{thread}} = 0.20\text{ req/ms}$), causing **`thread_queue` to saturate** ($E[n_{q,\text{thread}}] = 798.06$, $E[w_{\text{thread}}] = 3996.40\text{ ms}$) while `core_queue` stays nearly empty ($E[n_{q,\text{core}}] = 0.16$) and CPU cores sit **50% idle** ($U = 0.4994$). For $f_{\text{IO}} \le 0.9$, CPU saturates before threads ($\rho_1 = 4.0$).
+   - **VT** has no thread limit ($T = \infty$ in effect) and only saturates at the 4-core CPU ceiling $\rho_1 = 4.0$ ($\lambda = 0.40\text{ req/ms}$), where `core_queue` grows first. Across all 16 G14 cells ($\rho_1 \le 3.0$), VT experiences zero rejections.
+
+---
+
+## 2. System Goals, Boundaries & Three-Role Distinction
+
+Following the CO3007 Phase 1 specification (`docs/design/main.pdf` §1, Table 1–3), this evaluation strictly separates three distinct roles:
+
+1. **Real Systems (Validation Targets & Parameter References Only):** Single-threaded event loops (`Node.js`, `Python asyncio`), thread-per-request kernel pools (`Apache Tomcat` `maxThreads = 200`, `Python 3.13` free-threaded), and unpinned virtual-thread schedulers (`Java 24+` with JEP 491).
+2. **Simulation Tool (`bkitevsim` DES Core):** The instructor-provided framework (`Event`, `BkSysLogicalProcess`, `SequentialEventDispatcher`, `DistributedEventDispatcher`, `LadderQueue`, `BkSysCoEventLoop`). Although `BkSysCoEventLoop` uses Python `asyncio` internally to coordinate coroutine LPs, that internal loop is a **simulator implementation detail**, not the `EL` mechanism under study.
+3. **DES Models (`bkitevsim/models/`):** Our 3-LP, 6-event model executing strictly in **virtual milliseconds (`ms`)** and **`request/ms`** (`ClientLP`, `ServerLP`, `IOLP`), where cores $c$ and threads $T$ are integer state counters and service/I/O durations $s_1, d, s_2$ are pure event timestamp offsets (assumption G2).
+
+**System Boundary:** Inside the boundary lie the server admission buffer ($K = 1000$), FIFO `thread_queue` (KT only, $T = 200$), FIFO `core_queue` ($c = 4$, or $c = 1$ for EL), and mechanism rules. Outside the boundary lie the open-loop Poisson `ClientLP`, the $M/M/\infty$ `IOLP` (zero queueing, zero network failures, G4/G18), client-server network RTT (G19), thread memory footprint (G20), and OS context-switch/pinning overheads (G10/G11).
+
+---
+
+## 3. 3-LP / 6-Event Model Architecture & Software Provenance
+
+### 3.1 Logical Processes, Events, and Mechanism State Machine
 
 ```mermaid
 flowchart LR
-    WG["WorkloadGeneratorLP / NetworkSourceLP (CRN Seed)"] -->|REQUEST_ARRIVAL| SIM["Simulation (SequentialEventDispatcher / BkSysCoEventLoop)"]
-    SIM -->|Push / Pop Min Timestamp| LQ["LadderQueue (Monotonic Bucket Index)"]
-    LQ -->|Dispatch Event| RT["Runtime LP (NodeJS / Bun / JavaLoom)"]
-    RT -->|CPU_PRE / IO / BLOCKING / CPU_POST| LQ
-    RT -->|STAGE_EXIT| NET["Router / Printer / Disk / Sink LPs"]
-    RT -->|Time-Weighted Integrals & Samples| MC["MetricsCollector (Warmup-Clipped)"]
+    C["ClientLP (4 CRN RNG Streams)"] -->|"REQUEST (s1, d, s2)"| S["ServerLP (Unified EL / KT / VT, K=1000)"]
+    S -->|"RESPONSE / REJECT"| C
+    S -->|"CPU_DONE (self, t + s1 or s2)"| S
+    S -->|"IO_REQ (t)"| IO["IOLP (M/M/inf, zero queue)"]
+    IO -->|"IO_DONE (t + d)"| S
+    C -.->|"Arrival, Completion, Rejection"| MC["Phase2MetricsCollector [warmup, end_time]"]
+    S -.->|"Time-Weighted State (n, b, nq_core, nq_thread, n_io)"| MC
 ```
-
-### Runtime Class Hierarchy
 
 ```mermaid
 classDiagram
@@ -46,224 +57,193 @@ classDiagram
         +initialize()
         +handle_event(event)
         +send_event(event)
-        +finalize()
     }
-    class AsyncRuntimeLP {
-        +RuntimeConfig config
-        +MetricsCollector metrics
-        +int next_lp_id
-        +_check_admission(now, in_system)
-        +_emit_completion(now, req)
-        +get_statistics()
+    class ClientLP {
+        +SimulationConfig config
+        +Phase2MetricsCollector metrics
+        -_rng_arr, _rng_s1, _rng_d, _rng_s2
+        +initialize()
+        +handle_event(event)
     }
-    class NodeJSRuntimeLP {
-        +Deque _macrotask_queue
-        +Deque _microtask_queue
-        +Deque _libuv_queue
-        +int libuv_pool_size
+    class ServerLP {
+        +str mechanism
+        +int c, T, K
+        +int n, b, u, n_io
+        +Deque core_queue
+        +Deque thread_queue
+        +handle_event(event)
+        -_assert_invariants()
     }
-    class BunRuntimeLP {
-        +Deque _ready_queue
-        +int num_workers
-        +int num_cores
+    class IOLP {
+        +int io_events_handled
+        +handle_event(event)
     }
-    class JavaLoomRuntimeLP {
-        +Deque _vthread_ready_queue
-        +int num_carriers
-        +int _pinned_carriers
-    }
-    class AsyncRuntimeCoAdapter {
-        +BkSysLogicalProcess wrapped_lp
-        +coroutine_run()
-    }
-    BkSysLogicalProcess <|-- AsyncRuntimeLP
-    AsyncRuntimeLP <|-- NodeJSRuntimeLP
-    AsyncRuntimeLP <|-- BunRuntimeLP
-    AsyncRuntimeLP <|-- JavaLoomRuntimeLP
-    AsyncRuntimeLP --> AsyncRuntimeCoAdapter : wrapped by
+    BkSysLogicalProcess <|-- ClientLP
+    BkSysLogicalProcess <|-- ServerLP
+    BkSysLogicalProcess <|-- IOLP
 ```
 
-### Calibrated Baseline Runtime Parameters (`bkitevsim/runtimes/models.py`)
+All three mechanisms share the single `ServerLP` implementation (`bkitevsim/models/server.py`), enforcing the exact continuous conservation invariant $n = b + |\text{core\_queue}| + |\text{thread\_queue}| + n_{\text{io}}$ with $0 \le n \le K$, $0 \le b \le c$, and (for KT) $0 \le u \le T$ and $u = b + |\text{core\_queue}| + n_{\text{io}}$:
 
-| Parameter | Node.js (`nodejs_default_config`) | Bun (`bun_default_config`) | Java Loom (`java_loom_default_config`) |
-| :--- | :---: | :---: | :---: |
-| Logical CPU Cores (`num_cores`) | `4` | `4` | `4` |
-| Scheduler / Concurrency Model | `1` JS Event Loop + `libuv_pool_size = 4` | `num_kernel_threads = 4` OS Workers | `num_carriers = 4` `ForkJoinPool` Carriers |
-| Dispatch Overhead (`dispatch_overhead_ms`) | `0.035` ms | `0.012` ms | `0.008` ms (mount/unmount) |
-| Context-Switch Overhead (`ctx_switch_overhead_ms`) | `0.015` ms (`libuv` offload) | `0.045` ms (OS thread / blocking switch) | `0.005` ms |
-| CPU Speed Factor (`cpu_speed_factor`) | `1.00` | `0.82` (Zig + JSC profile) | `0.90` (JVM JIT profile) |
-| Base Resident Memory (`base_memory_mb`) | `45.0` MiB | `28.0` MiB | `75.0` MiB |
-| Per-Task / Continuation Memory (`per_task_memory_kb`) | `24.0` KiB | `16.0` KiB | `4.0` KiB (heap stack frame) |
-| Per-Thread OS Stack (`per_thread_stack_kb`) | `512.0` KiB (`libuv` threads) | `1024.0` KiB (active kernel threads) | `1024.0` KiB (carrier OS threads) |
+| Mechanism | Cores $c$ | Threads $T$ | Queues (All FIFO, G3) | Held During I/O Wait | Phase-2 (`IO_DONE`) CPU Placement |
+| :--- | :---: | :---: | :--- | :--- | :--- |
+| **EL** | `1` | N/A | Single `core_queue` | Neither core nor thread (no `libuv` pool, G18) | Back of `core_queue` (no microtask priority, G3) |
+| **KT** | `4` | `200` | `thread_queue` + `core_queue` | **1 OS thread** (`REQUEST` to `RESPONSE`); releases core | Back of `core_queue` (keeps held thread `u`) |
+| **VT** | `4` | N/A | Single `core_queue` | Neither carrier nor thread (JEP 491 unpinned, G10) | Back of `core_queue` |
 
----
+### 3.2 Software Architecture & File Provenance (`LICENSE` §3.9)
 
-## 3. Methodological Critique of Reference Article (`docs/old_research.txt`)
+Per `LICENSE` Restrictions §(c) and `docs/review_feedback.md` §3.9, **no original copyright headers were removed or altered** in any instructor or team file. Legacy Phase 1 product-biased stubs (`bkitevsim/runtimes/`, `scenarios/async_benchmarks.py`, `benchmarks/run_experiments.py`, `tests/test_runtimes_e2e.py`, `tests/test_analytical_validation.py`) were completely removed.
 
-The HackerNoon reference article (*"Myth vs. Reality: Real-World Runtime Performance of Node.js, Deno, and Bun"*) exemplifies six common benchmarking anti-patterns that our CO3007 BkitEvsim methodology explicitly eliminates. *(Provenance note: [`docs/old_research.txt`](../docs/old_research.txt) stores only the reference URL; the six critique points below reflect secondary summaries and the project methodology framing in `AGENTS.md` rather than a local raw HTML snapshot of the article.)*
+#### Newly Authored Team Files
 
-| # | Flaw in `docs/old_research.txt` | BkitEvsim Resolution |
-| :-: | :--- | :--- |
-| **1** | **Trivial "Hello World" HTTP echo workload** fails to exercise async I/O orchestration, backpressure, or CPU/I-O interleaving. | Five multi-phase workloads (`io_bound_gateway`, `mixed_cpu_io`, `blocking_and_pinning`, `bursty_saturation`, and Figure 1 multi-stage network) modeling pre-CPU, I/O wait, blocking/pinning, and post-CPU stages. |
-| **2** | **Reports only mean req/s**, hiding tail latency spikes (`p95`, `p99`) caused by queueing and event-loop stalls. | Full latency quantile tracking (`response_mean_ms`, `p50`, `p95`, `p99`, `max`, `event_loop_lag_p99_ms`) per replication. |
-| **3** | **Zero statistical rigor**: no warmup isolation, no independent replications, no confidence intervals, and no hypothesis testing. | Warmup clipping (`warmup_time`), $n=10$ CRN replications (`seed = 1000..1009`), 95% Student's-$t$ confidence intervals, and pairwise Welch's $t$-tests. |
-| **4** | **Ignores queueing & concurrency mechanics** such as single-loop Head-of-Line (HoL) blocking and `libuv` pool saturation. | Explicit modeling of `_macrotask_queue`, prioritized `_microtask_queue`, `libuv` FIFO offloading, OS core oversubscription penalties, and finite buffer admission control ($K$). |
-| **5** | **Omits non-JS virtual-thread runtimes (Java Loom)**, limiting comparisons to JS engines only. | Direct head-to-head architectural evaluation of JVM $M:N$ virtual threads (`JavaLoomRuntimeLP`) including `synchronized` carrier-thread pinning. |
-| **6** | **Conflates JIT micro-benchmark speed with runtime architecture**, attributing throughput gaps solely to V8 vs. JSC. | Isolates `cpu_speed_factor` alongside scheduling topology (`1` loop vs. `c` workers vs. `M:N` carriers), proving that single-loop HoL saturation dominates at $\lambda \ge 250$ rps regardless of JIT speed. |
+| File Path | Role | Verified By |
+| :--- | :--- | :--- |
+| `bkitevsim/models/__init__.py` | Public package exports for 3-LP Phase 2 models | `tests/test_verification_design.py` |
+| `bkitevsim/models/config.py` | `ModelEventType`, `Request`, `SimulationConfig` (Poisson, deterministic trace, closed-loop) | `tests/test_verification_design.py` |
+| `bkitevsim/models/client.py` | `ClientLP` with 4 independent CRN RNG streams (`SeedSequence(seed).spawn(4)`, G8) | `tests/test_verification_design.py` |
+| `bkitevsim/models/server.py` | Unified `ServerLP` (`EL`, `KT`, `VT`) + exact state-invariant checks | `tests/test_verification_design.py` |
+| `bkitevsim/models/io_lp.py` | $M/M/\infty$ `IOLP` (`IO_REQ` $\to$ `IO_DONE` at `now + d`) | `tests/test_verification_design.py` |
+| `bkitevsim/models/metrics.py` | `Phase2MetricsCollector` (§5.3 completion-window & time-weighted metrics) | `tests/test_verification_design.py` |
+| `bkitevsim/models/runner.py` | `run_simulation()` and `ModelCoAdapter` (`BkSysCoEventLoop` bridge) | `tests/test_verification_design.py`, `tests/test_coroutine_asyncio.py` |
+| `scenarios/queuing_network_async.py` | Corrected 4-station open Jackson network matching course slide `pe5` p. 4 | `tests/test_jackson_pe5.py` |
+| `benchmarks/run_phase2_experiments.py` | Checkpointed parallel runner (`ProcessPoolExecutor`, LPT ordering, SVGs, CSV/JSON export) | Execution of all 2,405 runs + XML SVG validation |
+| `tests/test_verification_design.py` | Mandatory §10 verification suite (`C1–C6c`, Table 30, Table 11, conservation, Little's Law, equivalences, dispatchers) | `pytest` |
+| `tests/test_jackson_pe5.py` | Multi-replication CI validation of slide `pe5` p. 4 Jackson network | `pytest` |
+| `tests/test_ladder_queue.py`, `tests/test_core_dispatchers.py` | Unit/regression tests for modified core DES queue & dispatchers | `pytest` |
 
----
+#### Modified Instructor Files (`LICENSE` Grant of License)
 
-## 4. Verification & Validation Summary
-
-### Core Simulator Defect Fixes & Verification (`36/36` Automated Tests)
-
-1. **`LadderQueue._get_bucket_index` Wraparound Causality Fix (`bkitevsim/queues/ladder_queue.py`)**: Replaced modulo indexing `int(timestamp / self.bucket_width) % self.num_buckets` with monotonic bucket indexing `math.floor(timestamp / self.bucket_width)`, eliminating future-event timestamp wraparound into earlier buckets. Verified via `test_wraparound_causality_regression` and 500-op randomized `heapq` parity (`test_random_stress_parity_against_heapq`).
-2. **Coroutine Engine Fixes (`bkitevsim/core/logical_coProcess.py`)**: Fixed `TIMEOUT_ERROR` handling, inverted `alive_lps` tracking, `create_future` loop binding, `context_switches` accounting, and `_pending_events` buffering inside `wait_for`, plus `arrivals_processed` in `scenarios/coroutine_network_sim.py`.
-3. **Test Suite Verification**:
-   - **Non-asyncio core, analytical, & E2E suite**: `30/30` tests passed (`22.23s` during initial benchmark generation; `23.67s` on post-audit re-run inside the sandbox via `python -m pytest tests/ --ignore=tests/test_coroutine_asyncio.py -v`).
-   - **Coroutine / `asyncio` suite (`tests/test_coroutine_asyncio.py`)**: `6/6` tests verified outside the loopback-restricted sandbox (`AsyncRuntimeCoAdapter` parity with `SequentialEventDispatcher`, `TIMEOUT_ERROR`, `_pending_events`, and `coroutine_network_sim`), giving **`36/36` passing tests**.
-
-### Analytical Queuing Theory Validation (`summary.json`)
-
-When dispatch/context-switch overheads are zeroed and `cpu_speed_factor = 1.0`, the runtime DES models converge cleanly to closed-form analytical expectations (theoretical values fall inside the 95% Student's-$t$ CI in every case, with $< 0.85\%$ relative error):
-
-| Baseline Model | Runtime | Metric | Theoretical | Simulated Mean ± 95% CI | Rel. Error |
-| :--- | :--- | :--- | :---: | :---: | :---: |
-| **$M/M/1$** ($\lambda=80, \mu=100, \rho=0.80$) | Node.js | Mean Response $W$ (ms) | `50.000` | `49.769 ± 2.154` | `0.46%` |
-| **$M/M/1$** ($\lambda=80, \mu=100, \rho=0.80$) | Node.js | Mean In-System $L$ | `4.000` | `3.979 ± 0.179` | `0.53%` |
-| **$M/M/4$ Erlang-C** ($\lambda=300, \mu=100, \rho=0.75$) | Bun | Mean Queue Wait $W_q$ (ms) | `5.094` | `5.109 ± 0.223` | `0.28%` |
-| **$M/M/4$ Erlang-C** ($\lambda=300, \mu=100, \rho=0.75$) | Java Loom | Mean Queue Wait $W_q$ (ms) | `5.094` | `5.109 ± 0.223` | `0.28%` |
-| **$M/M/1/5$** ($\lambda=90, \mu=100, K=5$) | Node.js | Blocking / Drop Prob. $P_K$ (%) | `12.602` | `12.496 ± 0.272` | `0.84%` |
-
-Little's Law ($L = \lambda_{\text{eff}} W$) holds closely across steady-state runs: `littles_law_ratio` $\in [1.003, 1.007]$ across all unsaturated zero-drop runs in Scenarios 1–3, and `littles_law_ratio` $\in [1.003, 1.036]$ when finite-buffer MMPP burst runs with admission drops in Scenario 4 ($K \in \{128, 256, 512\}$) are included (reaching `1.036` at `K=512` on Node.js due to finite-window transient burst backlog).
+| Instructor File | Exact Modification | Rationale | Verifying Test(s) |
+| :--- | :--- | :--- | :--- |
+| `bkitevsim/queues/ladder_queue.py` | Replaced `% self.num_buckets` wraparound with monotonic `math.floor(timestamp / bucket_width)`; added `thread_safe` flag, $O(1)$ bucket boundary pruning in `_peek_min_entry`, single-item pop fast-path, and fixed `pop_events_after`/`peek_timestamp` | Eliminates modulo wraparound causality inversion (removing Phase 1 G17 $1024 \times \text{bucket\_width} \ge \text{end\_time}$ constraint) and speeds up hot-path dispatch while keeping FIFO tie-breaking (G9) | `tests/test_ladder_queue.py`, `tests/test_verification_design.py` |
+| `bkitevsim/core/event.py` | Added `slots=True` on `Event` and replaced `uuid.uuid4()` with `itertools.count(1)` event IDs | Reduces per-event allocation/CPU cost across multi-million-event 800,000 ms runs while preserving timestamp ordering | `tests/test_core_dispatchers.py`, `tests/test_verification_design.py` |
+| `bkitevsim/dispatchers/sequential_eventdispatcher.py` | Added `thread_safe=False` on internal queues, `logger.isEnabledFor(logging.DEBUG)` guards, local method caching, and explicit `event.timestamp >= self.current_time` causality check in both dispatchers | Prevents silent time-reversal bugs and accelerates `SequentialEventDispatcher` & `DistributedEventDispatcher` | `tests/test_core_dispatchers.py`, `tests/test_verification_design.py` |
+| `bkitevsim/core/logical_coProcess.py` | Fixed `EVENT_TIMEOUT_ERROR` $\to$ `TIMEOUT_ERROR`, inverted `if alive_lps:` termination check, `BkSysFuture(loop=...)` binding, `context_switches` counter, and `_pending_events` drain in `wait_for` | Repairs broken coroutine event-loop termination, timeout handling, and early-event buffering | `tests/test_coroutine_asyncio.py` |
+| `scenarios/coroutine_network_sim.py` | Updated `arrivals_processed` inside the loop from `received + dropped` | Fixes infinite wait when socket arrivals finish before `end_time` | `tests/test_coroutine_asyncio.py` |
+| `Makefile` | Replaced POSIX-only `timeout`/`rm`/`find` with cross-platform Python subprocess/pathlib commands and `PYTHON ?= python` | Enables native execution on Windows (`pwsh`) and Ubuntu 24.04 LTS | `make test` |
 
 ---
 
-## 5. Experimental Results Across All 5 Scenarios
+## 4. Metrics, Parameters, Experimental Grid & Pilot Sizing
 
-### Scenario 1: High-Concurrency I/O-Bound Gateway (`io_bound_gateway`)
+### 4.1 Steady-State Metrics (§5.3)
 
-Workload: Poisson arrivals $\lambda \in [200, 3500]$ rps, `cpu_before = 0.2 ms`, `io_wait = 25.0 ms` (non-blocking), `cpu_after = 0.1 ms`, `sim_time = 9.0 s`, `warmup = 1.5 s`.
+All metrics are computed strictly over the steady-state window $[t_{\text{warmup}}, t_{\text{end}}]$ (`W = end_time - warmup_time`):
+- **Throughput $X$ (`req/ms`):** Requests **completed** (`RESPONSE` received) inside $[t_{\text{warmup}}, t_{\text{end}}]$ divided by $W$. Counting completions inside the window avoids overload undercounting that occurs if only post-warmup arrivals are tracked.
+- **Response Time $E[r]$, $r_{95}$, $r_{99}$ (`ms`):** Sample mean and empirical 95th/99th percentiles over the same completed-request set, where $r = t_{\text{RESPONSE}} - t_{\text{REQUEST}} = w_{\text{thread}} + w_{\text{core}} + s_1 + d + s_2$.
+- **Rejection Probability $P_{\text{rej}}$:** `rejected_in_window / arrivals_in_window`.
+- **Core Utilization $U$:** Time-weighted busy core area divided by $(c \cdot W)$.
+- **Explanatory Metrics:** Time-weighted occupancies $E[n]$, $E[n_{q,\text{core}}]$, $E[n_{q,\text{thread}}]$, $E[n_{\text{io}}]$; completed-request waiting times $E[w_{\text{core}}]$ (sum of phase-1 and phase-2 waits, G21) and $E[w_{\text{thread}}]$ ($0$ when unqueued); and Little's Law diagnostic $E[n] / (X \cdot E[r])$.
 
-![Scenario 1: I/O-Bound Gateway](figures/fig1_io_gateway.svg)
+### 4.2 Factors, Constants (Tables 15, 16, 19, 22) & Pilot Benchmark
 
-| $\lambda$ (rps) | Runtime | Throughput (rps) | Mean (ms) | p99 (ms) | Util ($\rho$) | Peak Mem (MiB) |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| `200` | Node.js | `201.2 ± 2.8` | `25.64 ± 0.40` | `116.35 ± 3.60` | `0.075 ± 0.001` | `47.34 ± 0.03` |
-| `200` | Bun | `201.2 ± 2.8` | `25.51 ± 0.40` | `116.25 ± 3.60` | `0.014 ± 0.000` | `31.16 ± 0.02` |
-| `200` | Java Loom | `201.2 ± 2.8` | `25.52 ± 0.40` | `116.26 ± 3.60` | `0.015 ± 0.000` | `79.06 ± 0.00` |
-| `2000` | Node.js | `2000.5 ± 9.4` | `26.13 ± 0.22` | `116.78 ± 1.40` | `0.741 ± 0.004` | `48.93 ± 0.07` |
-| `2000` | Bun | `2000.6 ± 9.4` | `25.21 ± 0.23` | `115.62 ± 1.49` | `0.135 ± 0.001` | `33.18 ± 0.03` |
-| `2000` | Java Loom | `2000.6 ± 9.4` | `25.23 ± 0.23` | `115.64 ± 1.49` | `0.143 ± 0.001` | `79.30 ± 0.01` |
-| `3500` | Node.js | `2541.5 ± 8.0` | `1275.47 ± 20.50` | `2049.22 ± 23.68` | `1.000 ± 0.000` | `217.17 ± 1.98` |
-| `3500` | Bun | `3497.5 ± 12.0` | `25.22 ± 0.10` | `115.73 ± 1.65` | `0.236 ± 0.001` | `33.91 ± 0.06` |
-| `3500` | Java Loom | `3497.5 ± 12.0` | `25.24 ± 0.10` | `115.76 ± 1.64` | `0.250 ± 0.001` | `79.48 ± 0.01` |
-
-- **Root Cause & Significance**: Non-blocking `epoll`/`kqueue` and unpinned virtual-thread parking keep all three runtimes indistinguishable in throughput ($p = 0.980$) and `p99` ($p = 0.217$) up to $2000$ rps. However, Node.js's single event loop spends $0.37$ ms per request (`0.2 + 0.1 + 2 × 0.035` ms dispatch), hitting $\rho = 1.000$ around $\sim 2700$ rps. At $3500$ rps, Node.js backlog balloons memory to `217.17 MiB` and `p99` to `2049.22 ms`, whereas Bun and Loom remain under `25%` utilization (Welch $t = -184.28, p = 1.51 \times 10^{-17}$ for `p99`).
-
----
-
-### Scenario 2: Mixed CPU + Async I/O Pipeline (`mixed_cpu_io`)
-
-Workload: `cpu_before = 2.5 ms`, `io_wait = 15.0 ms`, `cpu_after = 1.5 ms` ($4.0$ ms total CPU/req), $\lambda \in [100, 600]$ rps.
-
-![Scenario 2: Mixed CPU + Async I/O](figures/fig2_mixed_cpu_io.svg)
-
-| $\lambda$ (rps) | Runtime | Throughput (rps) | Mean (ms) | p99 (ms) | Util ($\rho$) |
-| :---: | :--- | :---: | :---: | :---: | :---: |
-| `100` | Node.js | `99.9 ± 1.5` | `21.97 ± 0.54` | `77.75 ± 1.97` | `0.410 ± 0.008` |
-| `100` | Bun | `99.9 ± 1.5` | `18.36 ± 0.40` | `74.25 ± 2.17` | `0.083 ± 0.002` |
-| `100` | Java Loom | `99.9 ± 1.5` | `18.67 ± 0.40` | `74.51 ± 2.17` | `0.091 ± 0.002` |
-| `200` | Node.js | `201.9 ± 3.4` | `35.66 ± 1.82` | `104.33 ± 6.42` | `0.832 ± 0.016` |
-| `300` | Node.js | `229.0 ± 2.8` | `1223.16 ± 89.53` | `1935.48 ± 105.24` | `1.000 ± 0.000` |
-| `300` | Bun | `301.6 ± 3.8` | `18.30 ± 0.28` | `71.80 ± 2.40` | `0.252 ± 0.003` |
-| `300` | Java Loom | `301.6 ± 3.8` | `18.63 ± 0.28` | `72.26 ± 2.33` | `0.276 ± 0.004` |
-| `600` | Node.js | `152.9 ± 2.8` | `4468.29 ± 72.41` | `5937.86 ± 54.70` | `1.000 ± 0.000` |
-| `600` | Bun | `600.7 ± 5.2` | `18.52 ± 0.18` | `71.77 ± 1.13` | `0.497 ± 0.005` |
-| `600` | Java Loom | `600.7 ± 5.2` | `19.00 ± 0.19` | `72.23 ± 0.99` | `0.544 ± 0.006` |
-
-- **Root Cause & Significance**: Node.js's single JS thread reaches its theoretical HoL saturation limit at $1 / 4.07\text{ ms} \approx 245.7$ rps. Above $250$ rps, prioritized `_microtask_queue` draining plus unbounded `_macrotask_queue` growth degrades goodput to `152.9 rps` and pushes `p99` to `5937.86 ms` at $\lambda = 600$. At $\lambda=300$, Bun vs. Node.js `p99` yields Welch $t = -40.05, p = 1.84 \times 10^{-11}$, while Bun vs. Java Loom shows no significant `p99` difference ($p = 0.756$) though Bun uses lower CPU utilization ($0.252$ vs. $0.276$, $p = 2.03 \times 10^{-9}$).
+- **Table 15 Constants:** $c = 4$ (`EL`: $c = 1$), $T = 200$ (`KT`), $K = 1000$, $E[s_1] = E[s_2] = 5.0\text{ ms}$, exponential interarrival/service/I/O distributions (G6), FIFO queues (G3).
+- **Table 19 Factorial Grid (G14):**
+  - `F1` Mechanism: `EL`, `KT` (baseline), `VT`.
+  - `F2` I/O Ratio $f_{\text{IO}} \in \{0.2, 0.5\text{ (baseline)}, 0.9, 0.99\} \implies E[d] = \frac{f_{\text{IO}}}{1 - f_{\text{IO}}}(E[s_1]+E[s_2]) \in \{2.5, 10.0, 90.0, 990.0\}\text{ ms}$.
+  - `F3` Single-Core Load $\rho_1 = \lambda(E[s_1]+E[s_2]) \in \{0.5\text{ (baseline)}, 0.9, 1.5, 3.0\} \implies \lambda \in \{0.05, 0.09, 0.15, 0.30\}\text{ req/ms}$.
+  - **Horizon & Replications:** `end_time = 800,000.0 ms`, `warmup_time = 80,000.0 ms` ($W = 720,000.0\text{ ms}$), $n = 30$ CRN seeds (`1000..1029`) $\implies 48 \times 30 = 1,440$ runs.
+- **Pilot Benchmark (`KT, f_IO=0.99, rho_1=3.0, seed=1000`):** Single-process execution finished in **`3.794s`** (`1,360,378` events, $X = 0.199706\text{ req/ms}$, $E[r] = 4997.03\text{ ms}$, $P_{\text{rej}} = 0.3358$, $U = 0.5010$), projecting `~268.6s` load-scaled (`546.3s` upper bound) across `10` workers. In full multi-process execution across 10 workers (sharing memory/L3 bandwidth), all `1,440` G14 runs completed in **`1306.2s` (`21.77 min`)**, Table 22 (`90` runs) in **`133.6s`**, `V1–V5` (`560` runs) in **`796.1s`**, `C1–C6c` (`300` runs) in **`101.6s`**, and Jackson `pe5` (`15` runs) in **`15.3s`** (`2374.63s` total suite wall time, with JSONL checkpointing).
 
 ---
 
-### Scenario 3: Blocking Syscall & Carrier-Pinning Stress (`blocking_and_pinning`)
+## 5. Verification Results (Section 10 & Slide `pe5` p. 4)
 
-Workload: $\lambda = 300$ rps, `cpu_before = 0.5 ms`, `io_wait = 20.0 ms`, `cpu_after = 0.3 ms`, varying blocking/pinning probability $p \in [0.0, 0.50]$.
+Every mandatory Section 10 check passes cleanly on the `bkitevsim/models/` implementation:
 
-![Scenario 3: Blocking & Pinning Stress](figures/fig3_blocking_pinning.svg)
-
-| Prob. $p$ | Runtime | Mean (ms) | p99 (ms) | Util ($\rho$) | Architectural Mechanism |
-| :---: | :--- | :---: | :---: | :---: | :--- |
-| `0.00` | Node.js | `21.08 ± 0.37` | `91.84 ± 2.96` | `0.265 ± 0.003` | Single JS loop + non-blocking epoll |
-| `0.00` | Bun | `20.60 ± 0.36` | `91.50 ± 2.95` | `0.052 ± 0.001` | 4 OS workers + native async I/O |
-| `0.00` | Java Loom | `20.66 ± 0.36` | `91.55 ± 2.96` | `0.056 ± 0.001` | 4 carriers + unpinned virtual threads |
-| `0.30` | Node.js | `21.49 ± 0.43` | `92.98 ± 3.18` | `0.265 ± 0.003` | Offloaded to `libuv` (`90` rps $\times 20\text{ ms} = 1.8/4$ workers) |
-| `0.30` | Bun | `23.25 ± 1.02` | `99.00 ± 6.63` | `0.052 ± 0.001` | Kernel workers retained for blocking I/O |
-| `0.30` | Java Loom | `23.02 ± 0.79` | `96.11 ± 2.11` | `0.500 ± 0.022` | Pinned carriers count as busy (`0.500` vs `0.052`, $p=5.1\times 10^{-12}$) |
-| `0.50` | Node.js | `26.48 ± 1.43` | `110.03 ± 7.25` | `0.265 ± 0.003` | Event loop remains decoupled; `libuv` at $75\%$ capacity |
-| `0.50` | Bun | `43.62 ± 6.29` | `179.44 ± 34.85` | `0.052 ± 0.001` | Blocking calls starve same 4 worker slots used for CPU |
-| `0.50` | Java Loom | `42.57 ± 7.38` | `164.60 ± 36.79` | `0.804 ± 0.027` | $50\%$ pinning holds $3.0/4$ carriers, inflating `p99` by $+80\%$ |
-
-- **Key Architectural Insight**: Contrary to naive assumptions, Node.js's dedicated `libuv` thread pool *shields* the JS event loop at $p=0.50$ ($\lambda_{\text{block}}=150$ rps occupies $3.0/4$ `libuv` workers while the event loop stays at $\rho = 0.265$). In contrast, Bun's 4-worker pool and Loom's 4-carrier pool share the *same* $4$ execution slots for both CPU work and blocking/pinned I/O, causing $1.5$–$1.6\times$ higher `p99` latency at $p=0.50$ unless pool/carrier counts expand.
-- **Metric-Definition Caveat (`Util (ρ)`)**: `NodeJSRuntimeLP` reports JS event-loop CPU utilization (`0.265`, independent of `libuv` blocking), `BunRuntimeLP` reports physical CPU-core execution utilization (`_cpu_busy_workers`, staying at `0.052` even while kernel worker threads are retained blocked on syscalls), whereas `JavaLoomRuntimeLP` reports carrier-thread occupancy (`_busy_carriers`, counting both CPU execution and pinned carriers, reaching `0.500` at $p=0.30$ and `0.804` at $p=0.50$). Consequently, Bun's `0.052` reflects unblocked CPU core execution rather than worker-slot occupancy.
-
----
-
-### Scenario 4: MMPP Bursty Saturation & Memory (`bursty_saturation`)
-
-Workload: 2-state MMPP ($\lambda_{\text{low}} = 350$ rps, $5\times$ burst state $= 1750$ rps, mean sojourn $1.0$ s / $0.25$ s), finite capacity $K \in \{128, 256, 512\}$.
-
-![Scenario 4: MMPP Bursty Saturation](figures/fig4_bursty_saturation.svg)
-
-| Capacity $K$ | Runtime | Throughput (rps) | p99 (ms) | Drop Rate (%) | Peak Mem (MiB) |
-| :---: | :--- | :---: | :---: | :---: | :---: |
-| `128` | Node.js | `511.1 ± 47.5` | `206.71 ± 6.80` | `20.73 ± 5.65%` | `50.00 ± 0.00` |
-| `128` | Bun | `605.5 ± 81.9` | `153.05 ± 8.85` | `7.54 ± 2.87%` | `34.00 ± 0.00` |
-| `128` | Java Loom | `588.6 ± 78.6` | `174.78 ± 20.07` | `10.04 ± 2.88%` | `79.50 ± 0.00` |
-| `256` | Node.js | `548.6 ± 54.3` | `361.35 ± 9.36` | `14.50 ± 5.83%` | `53.00 ± 0.00` |
-| `256` | Bun | `628.3 ± 89.3` | `235.96 ± 24.97` | `4.26 ± 2.18%` | `35.92 ± 0.19` |
-| `256` | Java Loom | `619.2 ± 91.3` | `270.84 ± 20.28` | `5.49 ± 1.80%` | `80.00 ± 0.00` |
-| `512` | Node.js | `578.0 ± 53.7` | `636.86 ± 55.81` | `8.87 ± 6.03%` | `58.59 ± 0.63` |
-| `512` | Bun | `651.5 ± 99.8` | `336.71 ± 79.57` | `1.07 ± 1.00%` | `38.58 ± 1.27` |
-| `512` | Java Loom | `643.0 ± 95.9` | `424.31 ± 70.91` | `1.62 ± 1.44%` | `80.80 ± 0.23` |
-
-- **Root Cause & Significance**: During $1750$-rps bursts, Node.js drains its queue more slowly on $1$ core, hitting $K=256$ admission rejections at **$3.4\times$** Bun's rate ($14.50\%$ vs. $4.26\%$, Welch $p = 0.00317$). Meanwhile, memory scaling highlights JVM Loom's tiny per-task footprint: expanding $K$ by $4\times$ ($128 \to 512$) adds only **$+1.30$ MiB** on Java Loom (`79.50` $\to$ `80.80 MiB`) versus **$+8.59$ MiB** on Node.js (`50.00` $\to$ `58.59 MiB`).
+1. **Queueing Reductions `C1–C6c` (`30` reps each at `end_time=250,000 ms`, `warmup=25,000 ms`):** All `10/10` test configurations (`C1_EL_MM1_5`, `C1_KT_MM1_5`, `C2_VT_MM2_6`, `C3_VT_ErlangB`, `C4_VT_MM4`, `C5_VT_MMinf`, `C5_KT_MMinf`, `C6a_EL_OpenNet`, `C6b_VT_OpenNet`, `C6c_KT_OpenNet`) pass `conservation_ok = True` on all 300 runs, and **100% of analytical closed-form expectations lie inside the empirical 95% Student's-$t$ confidence intervals**. Representative cases:
+   - `C1_KT_MM1_5`: $P_{\text{rej}} = 0.08944 \in [0.08801, 0.09086]$ (exp. `0.08882`), $X = 0.07292 \in [0.07279, 0.07306]$ (exp. `0.07289`), $E[r] = 25.641 \in [25.500, 25.782]$ (exp. `25.631`).
+   - `C4_VT_MM4`: $E[n] = 5.5815 \in [5.5292, 5.6338]$ (exp. `5.5857`), $E[r] = 17.437 \in [17.284, 17.589]$ (exp. `17.455`), $U = 0.8005 \in [0.7990, 0.8020]$ (exp. `0.8000`).
+   - `C6b_VT_OpenNet` / `C6c_KT_OpenNet` (exp. $U=0.75, E[n]=16.5283, E[r]=55.0943, E[n_{q,\text{core}}]=1.5283, E[n_{\text{io}}]=12.0$): `C6b` gives $U=0.7497$, $E[n]=16.5020$, $E[r]=55.0245$; `C6c` gives $U=0.7497$, $E[n]=16.5165$, $E[r]=55.0587$ — all inside 95% CIs.
+2. **Table 30 Overload Saturation Ceilings (`c=4, T=32, K=200, lambda=1.0 req/ms, seed=2026`):** All `9/9` cases match analytical ceilings within `< 1.05%` relative error (threshold `< 2%`):
+   - `EL` ($E[d] \in \{10, 40, 190\}\text{ ms}$): $X = 0.1007, 0.1002, 0.0990\text{ req/ms}$ (exp. `0.1000`, max err `1.04%`), $U = 1.0000$.
+   - `VT` ($E[d] \in \{10, 40, 190\}\text{ ms}$): $X = 0.3999, 0.4031, 0.4010\text{ req/ms}$ (exp. `0.4000`, max err `0.78%`), $U = 1.0000$.
+   - `KT` ($E[d] \in \{10, 40\}\text{ ms}$): $X = 0.4001, 0.4006\text{ req/ms}$, $U = 1.0000, 0.9991$. Crucially, at **$E[d] = 190\text{ ms}$**, `KT` achieves **$X = 0.158486\text{ req/ms}$** (exp. `0.16`, err `0.95%`) and **$U = 0.397031$** (exp. `0.40`, err `0.74%`), confirming thread-hold behavior under I/O wait.
+3. **Table 11 Deterministic Hand-Traces (`s1=s2=2, d=5, K=3`, arrivals `0, 1, 2.5, 3 ms`):** Exact match to analytical hand-traces (`3` completed, request 4 `REJECT`): `EL` ($E[r] = 9.833333$, $E[w_{\text{core}}] = 0.833333$, $E[w_{\text{thread}}] = 0.0$), `VT` ($9.0$, $0.0$, $0.0$), `KT` ($11.166667$, $0.0$, $2.166667$).
+4. **Conservation, Little's Law, Equivalences & Dispatcher Parity:**
+   - **Conservation:** `100%` (`conservation_ok = True`) across all `2,405` simulation runs, plus exact per-request identity $r = w_{\text{thread}} + w_{\text{core}} + s_1 + d + s_2$ (`max_identity_err < 1e-11` in invariant-checked runs).
+   - **Little's Law 3-Case Verification (`400k/40k`):** `EL` (`0.999975`), `VT` (`1.000046`), `KT` (`1.000046`), and across all `48` G14 groups the mean Little's Law ratio spans `[0.999463, 1.000088]`.
+   - **Mechanism Equivalences (CRN):** `EL` vs. `VT(c=1)` max diff = `0.0`; `KT(T >= K)` vs. `VT` max diff = `0.0`.
+   - **2-Dispatcher Parity:** `sequential` vs. `distributed_sequential` max absolute diff = `0.0` across `EL`, `KT`, and `VT`.
+5. **Slide `pe5` p. 4 Open Jackson Network (`scenarios/queuing_network_async.py`, `15` reps at $\lambda = 4.0\text{ job/s}$):** `15/15` replications preserve exact job flow conservation (`flow_conserved = True`), and every metric's 95% CI covers its exact Jackson value: $\rho_{\text{IO}} = 0.1993 \pm 0.0012$ (`0.20`), $\rho_{\text{CPU}} = 0.7982 \pm 0.0049$ (`0.80`), $\rho_{\text{Printer}} = 0.2996 \pm 0.0018$ (`0.30`), $\rho_{\text{Disk}} = 0.5988 \pm 0.0036$ (`0.60`), $E[N] = 6.0808 \pm 0.1614$ (`6.1786`), $E[R] = 1.5235 \pm 0.0373\text{ s}$ (`1.5446 s`), and $X = 3.9916 \pm 0.0152\text{ job/s}$ (`4.0`).
 
 ---
 
-### Scenario 5: Figure 1 Multi-Stage Queuing Network (`queuing_network_async`)
+## 6. Empirical Results: G14 Factorial Grid (`48` Configs $\times$ `30` Replications)
 
-Topology (`scenarios/queuing_network_async.py`): `SourceLP` $\to$ `IODeviceLP` ($\mu_4=500$) $\to$ `CPU` (runtime under test) $\to$ `RouterLP` ($25\%$ `PrinterLP` $\mu_2=200 \to$ `IODeviceLP`; $75\%$ `DiskLP` $\mu_3=400$ with $30\%$ feedback $\to$ `IODeviceLP`, $70\%$ exit $\to$ `SinkLP`). Theoretical feedback factor $= 1/(1 - 0.475) = 1.9048$ CPU visits/job ($\approx 3.81$ total stage hops).
+### 6.1 Throughput, Rejection Rate, Latency, and Queue Diagnostics
 
-![Scenario 5: Figure 1 Multi-Stage Queuing Network](figures/fig5_queuing_network.svg)
+![G14 Throughput and Rejection Probability](figures/fig1_g14_throughput_rejection.svg)
 
-| $\lambda$ (rps) | Runtime | Throughput (rps) | Sojourn Mean (ms) | Sojourn p99 (ms) | CPU $\rho$ | I/O $\rho$ | Disk $\rho$ |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `60` | Node.js | `59.8 ± 2.2` | `33.39 ± 1.19` | `126.48 ± 4.94` | `0.411` | `0.226` | `0.215` |
-| `60` | Bun | `59.8 ± 2.2` | `27.28 ± 0.80` | `106.53 ± 4.64` | `0.083` | `0.226` | `0.215` |
-| `60` | Java Loom | `59.8 ± 2.2` | `27.80 ± 0.81` | `106.95 ± 4.18` | `0.105` | `0.226` | `0.215` |
-| `120` | Node.js | `119.3 ± 2.4` | `59.96 ± 4.12` | `257.16 ± 31.30` | `0.822` | `0.453` | `0.431` |
-| `120` | Bun | `119.6 ± 2.4` | `31.40 ± 0.44` | `118.88 ± 4.14` | `0.167` | `0.453` | `0.431` |
-| `120` | Java Loom | `119.6 ± 2.4` | `31.91 ± 0.43` | `119.80 ± 5.21` | `0.210` | `0.453` | `0.431` |
-| `180` | Node.js | `137.2 ± 2.0` | `1638.13 ± 137.99` | `5546.82 ± 436.51` | `1.000` | `0.621` | `0.527` |
-| `180` | Bun | `179.4 ± 3.0` | `40.50 ± 0.98` | `157.69 ± 8.20` | `0.248` | `0.679` | `0.647` |
-| `180` | Java Loom | `179.4 ± 3.0` | `41.04 ± 0.97` | `161.01 ± 6.21` | `0.313` | `0.679` | `0.647` |
-| `240` | Node.js | `123.1 ± 1.8` | `3236.95 ± 90.10` | `8786.46 ± 199.40` | `1.000` | `0.740` | `0.527` |
-| `240` | Bun | `237.9 ± 2.8` | `80.05 ± 8.21` | `333.35 ± 46.52` | `0.328` | `0.902` | `0.852` |
-| `240` | Java Loom | `237.9 ± 2.8` | `80.75 ± 8.26` | `337.45 ± 50.35` | `0.416` | `0.902` | `0.852` |
+![G14 Mean and 95th Percentile Response Time](figures/fig2_g14_latency_io.svg)
 
-- **Root Cause & Significance**: All `120` network runs satisfy exact flow conservation (`flow_conserved_all = True`), averaging `3.78`–`3.82` completed hops under non-saturated regimes (2 hops per feedback cycle: `IODeviceLP` + `PrinterLP`/`DiskLP`). Under saturated Node.js at $\lambda = 180$ and $240$ rps, finite-horizon survivorship bias lowers completed `mean_hops` to `3.35` and `2.80`, respectively, because slower multi-loop requests remain in flight at `end_time = 15.0` s. Because every external request visits the CPU stage $\sim 1.905$ times, Node.js hits $\rho_{\text{CPU}} = 1.000$ before $\lambda = 180$ rps (offered CPU visit rate $\lambda_{\text{CPU}} \approx 343$ visits/s, exceeding Node.js's $\sim 280$ visits/s single-thread capacity or $\lambda_{\text{ext}} \approx 147.1$ rps), starving downstream `PrinterLP` and `DiskLP` (`sojourn p99 = 5546.82 ms` at $180$ rps; Welch $p = 4.65 \times 10^{-10}$ vs. Bun). Bun and Loom stay under $42\%$ CPU utilization at $\lambda=240$, allowing the network to push $237.9$ rps up to the true peripheral bottlenecks (`IODeviceLP` at $\rho = 0.902$, `DiskLP` at $\rho = 0.852$).
+![G14 Utilization and Queue Occupancies](figures/fig3_g14_queues_utilization.svg)
+
+Table 1 below extracts key regimes from the full 48-group dataset (`report/data/g14_summary.csv`), reporting sample mean $\pm$ 95% Student's-$t$ CI half-width ($n = 30$, $\text{df} = 29$).
+
+| $f_{\text{IO}}$ ($E[d]$) | $\rho_1$ ($\lambda$) | Mech | $X$ (`req/ms`) | $E[r]$ (`ms`) | $r_{95}$ (`ms`) | $P_{\text{rej}}$ | $U$ | $E[n_{q,\text{core}}]$ | $E[n_{q,\text{thread}}]$ |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `0.2` (`2.5 ms`) | `0.5` (`0.05`) | **EL** | $0.04995 \pm 0.00011$ | $22.40 \pm 0.09$ | $56.16 \pm 0.33$ | $0.0000$ | $0.4989$ | $0.49$ | $0.00$ |
+| `0.2` (`2.5 ms`) | `0.5` (`0.05`) | **KT / VT** | $0.04995 \pm 0.00011$ | $12.50 \pm 0.02$ | $26.80 \pm 0.04$ | $0.0000$ | $0.1247$ | $0.00$ | $0.00$ |
+| `0.2` (`2.5 ms`) | `0.9` (`0.09`) | **EL** | $0.08997 \pm 0.00014$ | $102.33 \pm 2.41$ | $297.34 \pm 10.77$ | $0.0000$ | $0.8993$ | $8.08$ | $0.00$ |
+| `0.2` (`2.5 ms`) | `0.9` (`0.09`) | **KT / VT** | $0.08997 \pm 0.00014$ | $12.55 \pm 0.01$ | $26.88 \pm 0.03$ | $0.0000$ | $0.2248$ | $0.00$ | $0.00$ |
+| `0.5` (`10 ms`) | `0.9` (`0.09`) | **EL** | $0.08997 \pm 0.00014$ | $109.85 \pm 2.37$ | $305.21 \pm 10.62$ | $0.0000$ | $0.8993$ | $8.08$ | $0.00$ |
+| `0.5` (`10 ms`) | `0.9` (`0.09`) | **KT / VT** | $0.08997 \pm 0.00014$ | $20.06 \pm 0.01$ | $43.49 \pm 0.07$ | $0.0000$ | $0.2248$ | $0.00$ | $0.00$ |
+| `0.5` (`10 ms`) | `1.5` (`0.15`) | **EL** | $0.10004 \pm 0.00010$ | $9976.46 \pm 10.02$ | $10347.72 \pm 14.41$ | $0.3328$ | $1.0000$ | $995.84$ | $0.00$ |
+| `0.5` (`10 ms`) | `1.5` (`0.15`) | **KT / VT** | $0.14994 \pm 0.00018$ | $20.30 \pm 0.01$ | $43.82 \pm 0.05$ | $0.0000$ | $0.3748$ | $0.04$ | $0.00$ |
+| `0.9` (`90 ms`) | `3.0` (`0.30`) | **EL** | $0.10002 \pm 0.00011$ | $9996.93 \pm 9.59$ | $10396.33 \pm 12.76$ | $0.6666$ | $1.0000$ | $989.46$ | $0.00$ |
+| `0.9` (`90 ms`) | `3.0` (`0.30`) | **KT / VT** | $0.29999 \pm 0.00026$ | $105.12 \pm 0.08$ | $285.21 \pm 0.27$ | $0.0000$ | $0.7499$ | $1.53$ | $0.00$ |
+| `0.99` (`990 ms`) | `1.5` (`0.15`) | **EL** | $0.09997 \pm 0.00010$ | $9982.15 \pm 9.86$ | $11985.86 \pm 8.45$ | $0.3333$ | $1.0000$ | $897.98$ | $0.00$ |
+| `0.99` (`990 ms`) | `1.5` (`0.15`) | **KT / VT** | $0.14994 \pm 0.00018$ | $1001.06 \pm 0.97$ | $2977.76 \pm 5.05$ | $0.0000$ | $0.3748$ | $0.04$ | $0.00$ |
+| **`0.99` (`990 ms`)** | **`3.0` (`0.30`)** | **EL** | $0.09998 \pm 0.00010$ | $9996.87 \pm 10.12$ | $11996.99 \pm 11.32$ | $0.6667$ | $1.0000$ | $899.44$ | $0.00$ |
+| **`0.99` (`990 ms`)** | **`3.0` (`0.30`)** | **KT** | **$0.19970 \pm 0.00015$** | **$4997.91 \pm 3.81$** | **$6981.82 \pm 6.58$** | **$0.3343$** | **$0.4994$** | **$0.16$** | **$798.06$** |
+| **`0.99` (`990 ms`)** | **`3.0` (`0.30`)** | **VT** | **$0.30000 \pm 0.00026$** | **$1005.40 \pm 0.75$** | **$2980.27 \pm 3.48$** | **$0.0000$** | **$0.7500$** | **$1.52$** | **$0.00$** |
+
+### 6.2 Pairwise Welch's $t$-Test Synthesis & Overload Behavior
+
+- **KT vs. VT (`16` cells):** In `15/16` cells ($f_{\text{IO}} \le 0.9$ or $\rho_1 \le 1.5$), `KT` never reaches $T = 200$ threads ($E[n_{q,\text{thread}}] = 0$), so `KT` and `VT` produce **exact CRN parity** ($p = 1.000$ across $X$, $E[r]$, $r_{95}$, $P_{\text{rej}}$, $U$). In cell `(f_IO=0.99, rho_1=3.0)`, **VT outperforms KT** by $\Delta X = +0.10030\text{ req/ms}$ ($p = 2.42 \times 10^{-94}$), $\Delta r_{95} = -4001.55\text{ ms}$ ($p = 2.14 \times 10^{-99}$), and $\Delta P_{\text{rej}} = -0.3343$ ($p = 5.27 \times 10^{-66}$).
+- **EL vs. KT/VT (`16` cells):** At $\rho_1 = 0.5$ and $0.9$, $X$ differences are null ($p \ge 0.97$), while $r_{95}$ is significantly higher on EL across `7/8` sub-saturation cells (e.g., $+270.46\text{ ms}$ at $f_{\text{IO}}=0.2, \rho_1=0.9$, $p = 4.94 \times 10^{-30}$; at $f_{\text{IO}}=0.99, \rho_1=0.5$, the $+10.63\text{ ms}$ difference is masked by $2.98\text{ s}$ exponential I/O tail variance, $p = 0.0875$). For $\rho_1 \ge 1.5$, EL trails both KT and VT on $X$, $r_{95}$, and $P_{\text{rej}}$ with $p < 10^{-62}$.
+- **Why Overloaded $E[r] \approx K/X$:** When EL saturates ($X = 0.1\text{ req/ms}$) or KT saturates on threads ($X = 0.2\text{ req/ms}$), the $K = 1000$ buffer fills completely ($E[n] \approx 997.8\text{–}999.5$). By Little's Law, $E[r] = E[n]/X \approx 1000 / 0.1 = 10,000\text{ ms}$ for EL and $1000 / 0.2 = 5,000\text{ ms}$ for KT. This latency floor is an **artifact of buffer size $K$**, not CPU execution speed, and must always be interpreted alongside $P_{\text{rej}}$.
+
+### 6.3 Table 22 $T$-Sensitivity Sweep (`KT, f_IO=0.99, rho_1=3.0`)
+
+![Table 22 Thread-Pool Cap Sensitivity](figures/fig4_t_sensitivity_table22.svg)
+
+To quantify how sensitive KT is to thread-pool sizing $T$ under I/O-heavy overload ($E[s_1]+E[d]+E[s_2] = 1000\text{ ms}$, $\lambda = 0.30\text{ req/ms}$, $K = 1000$, $n=30$), we swept $T \in \{50, 100, 200\}$:
+
+| $T$ | Analytical $X_{\max} = \frac{T}{1000}$ | Measured $X$ (`req/ms`) | $E[r]$ (`ms`) | $r_{95}$ (`ms`) | $P_{\text{rej}}$ | $U$ | $E[n_{q,\text{thread}}]$ | $E[w_{\text{thread}}]$ (`ms`) |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `50` | `0.0500` | $0.049930 \pm 0.000091$ | $20024.99 \pm 35.32$ | $22178.85 \pm 40.52$ | $0.83356 \pm 0.00036$ | $0.12487 \pm 0.00029$ | $949.80$ | $19023.55$ |
+| `100` | `0.1000` | $0.099883 \pm 0.000132$ | $10006.46 \pm 13.12$ | $12027.45 \pm 16.78$ | $0.66705 \pm 0.00052$ | $0.24967 \pm 0.00041$ | $899.50$ | $9005.25$ |
+| `200` | `0.2000` | $0.199696 \pm 0.000151$ | $4997.91 \pm 3.81$ | $6981.82 \pm 6.58$ | $0.33432 \pm 0.00076$ | $0.49944 \pm 0.00054$ | $798.06$ | $3996.40$ |
+
+Every halving of $T$ **halves maximum throughput** (`0.1997` $\to$ `0.0999` $\to$ `0.0499 req/ms`), **halves CPU utilization** (`49.94%` $\to$ `24.97%` $\to$ `12.49%`), and **doubles response time** (`4,998` $\to$ `10,006` $\to$ `20,025 ms`), matching the analytical ceiling $T / (E[s_1] + E[d] + E[s_2])$ within `< 0.14%`.
 
 ---
 
-## 6. Architectural Trade-Offs & Tuning Recommendations
+## 7. Empirical Validation (`V1–V5`, Section 11 & Table 34)
 
-1. **Node.js (Event Loop + `libuv`)**:
-   - **Strength**: Clean separation between non-blocking JS dispatch and blocking `libuv` workers prevents moderate blocking rates ($p \le 0.50$ at $300$ rps) from stalling the main loop.
-   - **Bottleneck & Tuning**: Any CPU-intensive work $> 0.4$ ms/req caps single-core throughput ($\sim 245$ rps in Scenario 2; $\sim 2541$ rps in Scenario 1). Offload CPU tasks via `worker_threads` or horizontal cluster processes; raise `UV_THREADPOOL_SIZE` (default `4`, up to `1024`) only when `libuv` queueing dominates blocking FS/crypto/DNS latency.
-2. **Bun (Multi-Kernel-Thread Zig/JSC)**:
-   - **Strength**: Lowest baseline RAM (`28.0` MiB), fastest per-task CPU scaling (`0.82`), and superior burst absorption ($4.26\%$ drops at $K=256$).
-   - **Bottleneck & Tuning**: Blocking syscalls hold kernel threads directly (Scenario 3 `p99 = 179.44 ms` at $p=0.50$). Size worker pool slightly above `num_cores` only when blocking I/O is unavoidable, balancing against $1$ MiB/thread OS stack cost and OS context-switch overhead (`0.045` ms).
-3. **Java Loom ($M:N$ Virtual Threads + `ForkJoinPool`)**:
-   - **Strength**: Linear multi-core scalability matching Bun in throughput and `p99` across I/O gateways and multi-stage networks, with minimal incremental memory per concurrent task (`4` KiB/vthread, only $+1.30$ MiB from $K=128 \to 512$).
-   - **Bottleneck & Tuning**: Higher JVM baseline RAM (`75.0` MiB) and severe carrier exhaustion under `synchronized` / JNI pinning ($\rho = 0.804$ at $p=0.50$). Replace `synchronized` blocks guarding I/O with `java.util.concurrent.locks.ReentrantLock` (or upgrade to JDK 24+ JEP 491 unpinned object monitors) so virtual threads unmount cleanly.
+Following `docs/design/main.pdf` §11.4–11.6, we evaluated directional agreement against **Kaeten & Lignitz (2026)** [9] (`V1–V4`: network benchmark with $E[s_1]=E[s_2]=0.015\text{ ms}$, $E[d]=10.0\text{ ms}$, $f_{\text{IO}} \approx 0.9970$, `end_time = 3,000 ms`, `warmup = 1,200 ms`, $n=10$; `V5`: mixed CPU+I/O at $f_{\text{IO}}=0.5, \rho_1=3.0$, `200,000/20,000 ms`, $n=10$). Because real systems run fixed $10\text{ ms}$ sleeps in `V1–V4`, we also ran deterministic I/O (`io_dist="deterministic"`) sensitivity checks on `V1` and `V4`.
+
+![Section 11 Validation V1 to V5](figures/fig5_validation_v1_v5.svg)
+
+| Scenario | Model Output (`n=10`, 95% t-CI) | Table 34 Verdict | Explanation / Modeling Assumption |
+| :--- | :--- | :--- | :--- |
+| **V1. Low load, I/O-heavy** ($\lambda=9.0$, $K=T=10^5$) | All 3 give $X = 8.9601 \pm 0.0384\text{ req/ms}$; Exp $E[r] = 10.037\text{–}10.048\text{ ms}$ ($r_{95} \approx 30.05\text{ ms}$); Det $E[r] = 10.030\text{–}10.041\text{ ms}$ ($r_{95} = 10.07\text{–}10.10\text{ ms}$). | **Match** | All three sustain $\lambda$ with $E[r] \approx E[s_1]+E[d]+E[s_2] = 10.03\text{ ms}$; deterministic $d$ tightens $r_{95}$ close to $10.07\text{ ms}$, matching Kaeten & Lignitz's median $10.4\text{–}11.3\text{ ms}$. |
+| **V2. EL hits ceiling first** ($\lambda \in [10, 100]$, $K=T=10^5$) | EL peaks at $X = 33.285 \pm 0.043\text{ req/ms}$ ($\lambda = 33.3333$, $U = 0.9989$, $E[n_{q,\text{core}}] = 347.28$), then drops to $26.641$ ($\lambda=60$) and $24.296$ ($\lambda=100$) during the 3,000 ms window while `KT`/`VT` scale linearly to $X = 99.979\text{ req/ms}$. | **Directional Match** | EL has lowest ceiling and hits $U = 1.0000$ with $E[n_{q,\text{core}}] = 99,485$. At $\lambda = 60, 100$ with $K=10^5$, the 3,000 ms horizon captures the **transient phase-1 FIFO crowding** ($60\%$ new phase-1 arrivals vs. $40\%$ phase-2 completions competing in `core_queue`, yielding $0.4 \times 66.67 \approx 26.67\text{ req/ms}$ while $K$ fills). |
+| **V3. KT below VT under $T$ cap** ($T=1000$, $\lambda \in [30, 130]$) | At $\lambda = 130$: KT caps at $X = 99.541 \pm 0.147\text{ req/ms}$ ($E[n_{q,\text{thread}}] = 63,525.77$, $U = 0.7473$), while VT reaches $129.893 \pm 0.235\text{ req/ms}$ ($U = 0.9744$). | **Directional Match (Weak Evidence)** | Matches direction when `thread_queue` activates ($T = 1000$). Per §11.5, this is weak validation evidence because the real benchmark gave each connection a thread and degraded KT via OS scheduling/cache-miss overhead (excluded by G11). |
+| **V4. Load ramp `50%..110%`** ($K = 2500$, per-mech $X_{\max}$) | Exp $r_{95}$: `50%` ($30.10 / 29.96\text{ ms}$) $\to$ `80%` ($30.14 / 30.01\text{ ms}$) $\to$ `100%` ($41.07 / 34.13\text{ ms}$) $\to$ `110%` ($94.70 / 38.64\text{ ms}$). Det $r_{95}$: `50%` ($10.14 / 10.08$) $\to$ `100%` ($26.46 / 16.72$). At `110%`, $X$ caps at $33.321$ (`EL`) and $133.242$ (`KT/VT`) with $P_{\text{rej}} = 9.12\%$ (`EL`) and $9.04\%$ (`KT/VT`). | **Partial Match (Expected)** | Confirms $r_{95}$ surge near/above $100\%$ and $P_{\text{rej}} > 0$ at $110\%$. Two expected G11/shared-$K$ mismatches documented in §11.5: (i) the DES does not replicate real-world *throughput degradation* at $110\%$ (`KT` 101.8$\to$94.3k, `Node.js` 32.5$\to$29.1k) because G11 omits thread-switching/accept overheads; (ii) shared $K=2500$ gives $\sim 9\%$ drops on all 3, whereas real Node.js drops connections while Java buffers them. |
+| **V5. Mixed CPU + I/O** ($f_{\text{IO}}=0.5, \rho_1=3.0, T=1000$) | `EL`: $X = 0.1000$, $U = 1.0000$, $P_{\text{rej}} = 0.6667$; `KT` & `VT`: $X = 0.2999 \pm 0.0008\text{ req/ms}$, $E[r] = 25.149\text{ ms}$, $U = 0.7499$, $P_{\text{rej}} = 0.0000$. | **Expected G11 Divergence** | EL is core-limited ($1$ core vs. $4$), leaving $75\%$ of 4-core capacity unused. KT ties VT because $T = 1000$ is unexhausted and G11 omits OS thread-management/cache-miss overhead that slows real platform threads relative to virtual threads in [9]. |
+
+### External Benchmark Provenance Note (M. Choubey 2025 [13] & Kaeten & Lignitz 2026 [9])
+
+Per `docs/review_feedback.md` §6 and `docs/design/main.pdf` §11.2, Phase 1 validation relies primarily on Kaeten & Lignitz (2026) [9] and references M. Choubey (*"Node.js vs Go vs SpringBoot: Performance comparison for I/O bound app"*, HackerNoon, 2025-09-19 [13]) strictly as a secondary sanity check—not as a simulation scenario. In Choubey's PostgreSQL URL-shortener benchmark (`100` concurrent connections), a 4-process `Node.js` cluster (`Express`) achieved `~25.1k req/s` (`E[r] = 3.98 ms`) versus `~11.3k req/s` (`E[r] = 8.81 ms`) on `Spring Boot` virtual threads—which both satisfy Little's Law ($100 / 3.98\text{ ms} \approx 25.1\text{k}$ and $100 / 8.81\text{ ms} \approx 11.35\text{k}$). As documented in §11.2, framework weight (`Spring Boot` vs. `Express`) and multi-process clustering (`4` loops vs. `1`) can dominate raw concurrency mechanism differences; hence Section 11 evaluates **directional ordering**, not absolute product throughput.
+
+---
+
+## 8. Engineering & Capacity Planning Recommendations
+
+1. **Avoid Event Loop (`EL`) Once CPU Demand Exceeds One Core ($\rho_1 \ge 0.9$):** Single-core `EL` loses sub-millisecond responsiveness well before full saturation ($r_{95} \approx 297\text{–}445\text{ ms}$ at $\rho_1 = 0.9$ for $f_{\text{IO}} \le 0.9$) and drops $33.3\%$ to $66.7\%$ of traffic once $\rho_1 \ge 1.5$. Multi-process clustering (scaling $c$ loops) or switching to $c$-core `KT`/`VT` is mandatory whenever $\lambda(E[s_1]+E[s_2]) \ge 0.9$.
+2. **Size Kernel Thread Pools (`KT`) via Little's Law, or Migrate to Virtual Threads (`VT`):** Under `KT`, CPU utilization is upper-bounded by $\min(1, \frac{T}{c} \cdot \frac{E[s_1]+E[s_2]}{E[s_1]+E[d]+E[s_2]})$. At $f_{\text{IO}} = 0.99$ ($E[d] = 990\text{ ms}$), Tomcat's default `T = 200` wastes `50%` of a 4-core CPU ($U = 0.4994$) and forces `33.4%` rejections at $\lambda = 0.30\text{ req/ms}$. Either provision $T > \lambda_{\text{peak}}(E[s_1]+E[d]+E[s_2])$ (subject to OS RAM limits, G20) or adopt unpinned `VT` (Java 24+ JEP 491), which sustains full 4-core capacity with zero thread-pool tuning.
+3. **Never Evaluate Saturation Latency Without $P_{\text{rej}}$:** Under `K=1000` overload, bounded-buffer queueing caps $E[r] \approx K / X$ (`~10,000 ms` for `EL`, `~5,000 ms` for `KT`). Capacity dashboards must always pair $r_{95}$ with $X$ and $P_{\text{rej}}$ so admission drops are never mistaken for bounded service latency.

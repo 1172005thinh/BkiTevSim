@@ -17,8 +17,8 @@ This checklist tracks the **Phase 2 Rework** across all 6 milestones (`[DOCS]`, 
 | **2** | `[CORE]` | Coder Orchestration Agent | Hot-path optimizations & causality guard in `event.py`, `ladder_queue.py`, `sequential_eventdispatcher.py` | Done | Committed (`[CORE]`) |
 | **3** | `[MODELS]` | Coder Orchestration Agent, EL Worker Agent, KT Worker Agent, VT Worker Agent | Cleanup of legacy product files; 3-LP/6-event `bkitevsim/models/` (`config.py`, `metrics.py`, `client.py`, `io_lp.py`, `server.py`, `runner.py`, `__init__.py`); fixed `scenarios/queuing_network_async.py` (`pe5` p. 4 Jackson topology) | Done | Committed (`[MODELS]`) |
 | **4** | `[TEST]` | E2E Testing Agent | `tests/test_verification_design.py`, `tests/test_jackson_pe5.py`, updated `tests/test_coroutine_asyncio.py`, retained `tests/test_ladder_queue.py` & `tests/test_core_dispatchers.py` | Done | Committed (`[TEST]`) |
-| **5** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent | `benchmarks/run_phase2_experiments.py` (pilot + 1,440-run G14 grid + Table 22 + V1–V5 + 5 SVG charts), new English `report/REPORT.md`, updated `report/README.md` | In Progress | Pending (`[REPORT]`) |
-| **6** | `[VERIFY]` | Fact-Check Agent, Orchestrator Agent, Documentation Agent | `benchmarks/fact_check_report.py`, `report/FACT_CHECK.md`, finalized `README.md`, `Makefile`, `CHANGELOG.md`, `CHECKLIST.md`, `temp/HANDOFF_DESIGN_TEAM.md`, `temp/HANDOFF_EXAMINERS_TEAM.md` | Pending | Pending (`[VERIFY]`) |
+| **5** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent | `benchmarks/run_phase2_experiments.py` (pilot + 1,440-run G14 grid + Table 22 + V1–V5 + 5 SVG charts), new English `report/REPORT.md`, updated `report/README.md` | Done | Committed (`[REPORT]`) |
+| **6** | `[VERIFY]` | Fact-Check Agent, Orchestrator Agent, Documentation Agent | `benchmarks/fact_check_report.py`, `report/FACT_CHECK.md`, finalized `README.md`, `Makefile`, `CHANGELOG.md`, `CHECKLIST.md`, `temp/HANDOFF_DESIGN_TEAM.md`, `temp/HANDOFF_EXAMINERS_TEAM.md` | In Progress | Pending (`[VERIFY]`) |
 
 ---
 
@@ -119,24 +119,24 @@ This checklist tracks the **Phase 2 Rework** across all 6 milestones (`[DOCS]`, 
 ### Milestone 5: `[REPORT]` — Full Experiment Grid, Validation Runs, Charts & English `REPORT.md`
 
 - **Assigned Agents:** Performance Evaluation Agent, Documentation Agent
-- **Status:** **Pending**
+- **Status:** **Done**
 - **Objective:** Execute the pilot benchmark, full 48×30 = 1,440-run G14 factorial grid, Table 22 $T$-sensitivity sweep, and V1–V5 validation runs; export datasets and 5 SVG figures; author the new English `report/REPORT.md` and update `report/README.md`.
 
 #### Deliverables
-- [ ] `benchmarks/run_phase2_experiments.py` — Parallel, checkpointed Phase 2 experiment runner executing:
-  - [ ] **Pilot benchmark:** Heavy-load configuration (`KT`, $f_{\text{IO}}=0.99$, $\rho_1=3.0$) to measure throughput/runtime and finalize `end_time`, `warmup_time`, and worker count.
-  - [ ] **Full G14 Factorial Grid:** $3\text{ mechanisms (EL, KT, VT)} \times 4\ f_{\text{IO}} \in \{0.2, 0.5, 0.9, 0.99\} \times 4\ \rho_1 \in \{0.5, 0.9, 1.5, 3.0\} = 48\text{ configs} \times 30\text{ replications} = 1,440\text{ runs}$ at `end_time = 800,000 ms`, `warmup = 80,000 ms`, $c = 4$ (EL: $c=1$), $T = 200$, $K = 1000$, $E[s_1] = E[s_2] = 5\text{ ms}$.
-  - [ ] **Table 22 $T$-Sensitivity Sweep:** Varying kernel-thread pool cap $T$ under I/O-heavy load to quantify KT thread-exhaustion cliff.
-  - [ ] **`V1–V5` Validation Scenarios:** Experimental validation runs matching `docs/design/main.pdf` §11.5 Table 34 (including near-pure I/O wait, large $T/K$, small-$T$ V3, and $\lambda \in \{50\%, 80\%, 100\%, 110\%\}$ of per-mechanism capacity in V4, using shorter `end_time` where $\lambda \sim 100\text{ req/ms}$).
-  - [ ] **`report/data/`:** Exported raw and aggregated CSV/JSON datasets with sample means, 95% $t$-CIs, and zero NaNs.
-  - [ ] **`report/figures/`:** **5 pure-Python SVG charts** visualizing G14 factorial throughput/response/utilization/rejection, Table 22 $T$-sensitivity, and V1–V5 validation results.
-- [ ] `report/REPORT.md` — New comprehensive English evaluation report following CO3007 10-step methodology, documenting BkitEvsim core/model changes (including `LICENSE`-compliant file attribution), C1–C6c & Table 30 verification, G14 factorial analysis, Table 22, V1–V5 validation, and honest methodological critique (referencing M. Choubey 2025 HackerNoon article per `docs/review_feedback.md` §6).
-- [ ] `report/README.md` — Updated reproduction guide, CLI instructions for `benchmarks/run_phase2_experiments.py`, dataset schemas, and figure manifest.
+- [x] `benchmarks/run_phase2_experiments.py` — Parallel, checkpointed Phase 2 experiment runner executing:
+  - [x] **Pilot benchmark:** Heavy-load configuration (`KT`, $f_{\text{IO}}=0.99$, $\rho_1=3.0$) to measure throughput/runtime and finalize `end_time`, `warmup_time`, and worker count.
+  - [x] **Full G14 Factorial Grid:** $3\text{ mechanisms (EL, KT, VT)} \times 4\ f_{\text{IO}} \in \{0.2, 0.5, 0.9, 0.99\} \times 4\ \rho_1 \in \{0.5, 0.9, 1.5, 3.0\} = 48\text{ configs} \times 30\text{ replications} = 1,440\text{ runs}$ at `end_time = 800,000 ms`, `warmup = 80,000 ms`, $c = 4$ (EL: $c=1$), $T = 200$, $K = 1000$, $E[s_1] = E[s_2] = 5\text{ ms}$.
+  - [x] **Table 22 $T$-Sensitivity Sweep:** Varying kernel-thread pool cap $T$ under I/O-heavy load to quantify KT thread-exhaustion cliff.
+  - [x] **`V1–V5` Validation Scenarios:** Experimental validation runs matching `docs/design/main.pdf` §11.5 Table 34 (including near-pure I/O wait, large $T/K$, small-$T$ V3, and $\lambda \in \{50\%, 80\%, 100\%, 110\%\}$ of per-mechanism capacity in V4, using shorter `end_time` where $\lambda \sim 100\text{ req/ms}$).
+  - [x] **`report/data/`:** Exported raw and aggregated CSV/JSON datasets with sample means, 95% $t$-CIs, and zero NaNs.
+  - [x] **`report/figures/`:** **5 pure-Python SVG charts** visualizing G14 factorial throughput/response/utilization/rejection, Table 22 $T$-sensitivity, and V1–V5 validation results.
+- [x] `report/REPORT.md` — New comprehensive English evaluation report following CO3007 10-step methodology, documenting BkitEvsim core/model changes (including `LICENSE`-compliant file attribution), C1–C6c & Table 30 verification, G14 factorial analysis, Table 22, V1–V5 validation, and honest methodological critique (referencing M. Choubey 2025 HackerNoon article per `docs/review_feedback.md` §6).
+- [x] `report/README.md` — Updated reproduction guide, CLI instructions for `benchmarks/run_phase2_experiments.py`, dataset schemas, and figure manifest.
 
 #### Verification Gate
-- [ ] All 1,440 G14 runs, Table 22 runs, and V1–V5 validation runs complete cleanly with checkpoint recovery verified and 0 NaNs.
-- [ ] All 5 SVG charts validate as well-formed XML and render clean data/legends.
-- [ ] Commit Milestone 5 changes locally on `main` using `[REPORT] - <description>`.
+- [x] All 1,440 G14 runs, Table 22 runs, and V1–V5 validation runs complete cleanly with checkpoint recovery verified and 0 NaNs.
+- [x] All 5 SVG charts validate as well-formed XML and render clean data/legends.
+- [x] Commit Milestone 5 changes locally on `main` using `[REPORT] - <description>`.
 
 ---
 
