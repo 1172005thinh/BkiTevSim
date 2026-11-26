@@ -15,8 +15,8 @@ This checklist tracks the **Phase 2 Rework** across all 6 milestones (`[DOCS]`, 
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1** | `[DOCS]` | Orchestrator Agent, Documentation Agent | `AGENTS.md`, `CHECKLIST.md`, `.gitignore` (`[Tt]emp/` verified) | Done | Committed (`[DOCS]`) |
 | **2** | `[CORE]` | Coder Orchestration Agent | Hot-path optimizations & causality guard in `event.py`, `ladder_queue.py`, `sequential_eventdispatcher.py` | Done | Committed (`[CORE]`) |
-| **3** | `[MODELS]` | Coder Orchestration Agent, EL Worker Agent, KT Worker Agent, VT Worker Agent | Cleanup of legacy product files; 3-LP/6-event `bkitevsim/models/` (`config.py`, `metrics.py`, `client.py`, `io_lp.py`, `server.py`, `runner.py`, `__init__.py`); fixed `scenarios/queuing_network_async.py` (`pe5` p. 4 Jackson topology) | In Progress | Pending (`[MODELS]`) |
-| **4** | `[TEST]` | E2E Testing Agent | `tests/test_verification_design.py`, `tests/test_jackson_pe5.py`, updated `tests/test_coroutine_asyncio.py`, retained `tests/test_ladder_queue.py` & `tests/test_core_dispatchers.py` | Pending | Pending (`[TEST]`) |
+| **3** | `[MODELS]` | Coder Orchestration Agent, EL Worker Agent, KT Worker Agent, VT Worker Agent | Cleanup of legacy product files; 3-LP/6-event `bkitevsim/models/` (`config.py`, `metrics.py`, `client.py`, `io_lp.py`, `server.py`, `runner.py`, `__init__.py`); fixed `scenarios/queuing_network_async.py` (`pe5` p. 4 Jackson topology) | Done | Committed (`[MODELS]`) |
+| **4** | `[TEST]` | E2E Testing Agent | `tests/test_verification_design.py`, `tests/test_jackson_pe5.py`, updated `tests/test_coroutine_asyncio.py`, retained `tests/test_ladder_queue.py` & `tests/test_core_dispatchers.py` | In Progress | Pending (`[TEST]`) |
 | **5** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent | `benchmarks/run_phase2_experiments.py` (pilot + 1,440-run G14 grid + Table 22 + V1–V5 + 5 SVG charts), new English `report/REPORT.md`, updated `report/README.md` | Pending | Pending (`[REPORT]`) |
 | **6** | `[VERIFY]` | Fact-Check Agent, Orchestrator Agent, Documentation Agent | `benchmarks/fact_check_report.py`, `report/FACT_CHECK.md`, finalized `README.md`, `Makefile`, `CHANGELOG.md`, `CHECKLIST.md`, `temp/HANDOFF_DESIGN_TEAM.md`, `temp/HANDOFF_EXAMINERS_TEAM.md` | Pending | Pending (`[VERIFY]`) |
 
@@ -66,28 +66,28 @@ This checklist tracks the **Phase 2 Rework** across all 6 milestones (`[DOCS]`, 
 - **Objective:** Remove Phase 1 product-biased runtime code, implement the clean 3-LP (`Client`, `Server`, `IO`) / 6-event (`REQUEST`, `REJECT`, `CPU_DONE`, `IO_REQ`, `IO_DONE`, `RESPONSE`) mechanism models (`EL`, `KT`, `VT`) in `bkitevsim/models/`, and align `scenarios/queuing_network_async.py` with slide `pe5` p. 4.
 
 #### Deliverables
-- [ ] **Legacy Product Cleanup:**
-  - [ ] Remove legacy product runtime package `bkitevsim/runtimes/` (`models.py`, `base.py`, `nodejs.py`, `bun.py`, `java_loom.py`, `__init__.py`).
-  - [ ] Remove legacy product benchmark scenario `scenarios/async_benchmarks.py`.
-  - [ ] Remove obsolete legacy tests and runner (`tests/test_runtimes_e2e.py`, `tests/test_analytical_validation.py`, `benchmarks/run_experiments.py` and stale Phase 1 `report/data/` or `report/figures/` artifacts as superseded).
-- [ ] **New 3-LP / 6-Event Package (`bkitevsim/models/`):**
-  - [ ] `bkitevsim/models/__init__.py` — Clean public exports for configs, LPs, metrics, and runner.
-  - [ ] `bkitevsim/models/config.py` — Unified mechanism configuration (`mechanism` in `{"EL", "KT", "VT"}`, `c`, `T`, `K`, `mean_s1`, `mean_s2`, `mean_d`, `arrival_rate`, `end_time`, `warmup_time`, `service_dist`, optional deterministic trace input for hand-trace testing, CRN `SeedSequence` configuration).
-  - [ ] `bkitevsim/models/metrics.py` — Steady-state time-averaged collector (`[warmup_time, end_time]`): completion-window `X`, `E[r]`, `r_95`, `P_rej`, `U`, time-averaged `E[n]`, `E[n_q_core]`, `E[n_q_thread]`, `E[n_io]`, and per-request `E[w_core]`, `E[w_thread]` verifying `r == w_thread + w_core + s1 + d + s2`.
-  - [ ] `bkitevsim/models/client.py` — `ClientLP`: Poisson arrival generation (`GENERATE_ARRIVAL` / fixed trace support), sends `REQUEST` (with `s1`, `d`, `s2`), receives `RESPONSE` / `REJECT`, computes response time `r = t_response - t_send`.
-  - [ ] `bkitevsim/models/io_lp.py` — `IOLP`: receives `IO_REQ`, schedules `IO_DONE` back to `Server` at `now + d` without queueing or concurrency caps.
-  - [ ] `bkitevsim/models/server.py` — `ServerLP` verified independently by **EL**, **KT**, and **VT** worker agents:
-    - [ ] **EL:** `c = 1`, single FIFO `core_queue`, phase-2 (`on_io_done`) appended to back of `core_queue` (no microtask priority, no `libuv` pool).
-    - [ ] **KT:** `c` cores + `T` kernel threads, FIFO `thread_queue` and FIFO `core_queue`, holds thread across I/O wait (`u` held until phase-2 `RESPONSE`), waiting-for-thread requests counted in `n <= K`.
-    - [ ] **VT:** `c` cores, unpinned virtual threads (Java 24+ / JEP 491, no pinning, no artificial overheads), releases core during I/O wait, phase-2 appended to `core_queue`.
-  - [ ] `bkitevsim/models/runner.py` — Single-run and multi-seed parallel execution helper returning structured metrics and 95% $t$-distribution confidence intervals.
-- [ ] **Simulator Validation Scenario Fix:**
-  - [ ] `scenarios/queuing_network_async.py` — Fix topology, routing probabilities, and service means to match slide `pe5` p. 4 Jackson network ($\lambda = 4\text{ job/s}$ entering `I/O` at $0.05\text{ s}$ $\to$ `CPU` $0.04\text{ s}$ $\to$ `Printer` $0.5$ / `Disk` $0.5$; `Printer` $0.03\text{ s}$ $\to$ `CPU`; `Disk` $0.06\text{ s}$ $\to$ `CPU` $0.6$ / exit $0.4$; expected $\rho_{\text{CPU}}=0.8, \rho_{\text{Printer}}=0.3, \rho_{\text{Disk}}=0.6, \rho_{\text{IO}}=0.2$, $E[R] \approx 1.545\text{ s}$).
+- [x] **Legacy Product Cleanup:**
+  - [x] Remove legacy product runtime package `bkitevsim/runtimes/` (`models.py`, `base.py`, `nodejs.py`, `bun.py`, `java_loom.py`, `__init__.py`).
+  - [x] Remove legacy product benchmark scenario `scenarios/async_benchmarks.py`.
+  - [x] Remove obsolete legacy tests and runner (`tests/test_runtimes_e2e.py`, `tests/test_analytical_validation.py`, `benchmarks/run_experiments.py` and stale Phase 1 `report/data/` or `report/figures/` artifacts as superseded).
+- [x] **New 3-LP / 6-Event Package (`bkitevsim/models/`):**
+  - [x] `bkitevsim/models/__init__.py` — Clean public exports for configs, LPs, metrics, and runner.
+  - [x] `bkitevsim/models/config.py` — Unified mechanism configuration (`mechanism` in `{"EL", "KT", "VT"}`, `c`, `T`, `K`, `mean_s1`, `mean_s2`, `mean_d`, `arrival_rate`, `end_time`, `warmup_time`, `service_dist`, optional deterministic trace input for hand-trace testing, CRN `SeedSequence` configuration).
+  - [x] `bkitevsim/models/metrics.py` — Steady-state time-averaged collector (`[warmup_time, end_time]`): completion-window `X`, `E[r]`, `r_95`, `P_rej`, `U`, time-averaged `E[n]`, `E[n_q_core]`, `E[n_q_thread]`, `E[n_io]`, and per-request `E[w_core]`, `E[w_thread]` verifying `r == w_thread + w_core + s1 + d + s2`.
+  - [x] `bkitevsim/models/client.py` — `ClientLP`: Poisson arrival generation (`GENERATE_ARRIVAL` / fixed trace support), sends `REQUEST` (with `s1`, `d`, `s2`), receives `RESPONSE` / `REJECT`, computes response time `r = t_response - t_send`.
+  - [x] `bkitevsim/models/io_lp.py` — `IOLP`: receives `IO_REQ`, schedules `IO_DONE` back to `Server` at `now + d` without queueing or concurrency caps.
+  - [x] `bkitevsim/models/server.py` — `ServerLP` verified independently by **EL**, **KT**, and **VT** worker agents:
+    - [x] **EL:** `c = 1`, single FIFO `core_queue`, phase-2 (`on_io_done`) appended to back of `core_queue` (no microtask priority, no `libuv` pool).
+    - [x] **KT:** `c` cores + `T` kernel threads, FIFO `thread_queue` and FIFO `core_queue`, holds thread across I/O wait (`u` held until phase-2 `RESPONSE`), waiting-for-thread requests counted in `n <= K`.
+    - [x] **VT:** `c` cores, unpinned virtual threads (Java 24+ / JEP 491, no pinning, no artificial overheads), releases core during I/O wait, phase-2 appended to `core_queue`.
+  - [x] `bkitevsim/models/runner.py` — Single-run and multi-seed parallel execution helper returning structured metrics and 95% $t$-distribution confidence intervals.
+- [x] **Simulator Validation Scenario Fix:**
+  - [x] `scenarios/queuing_network_async.py` — Fix topology, routing probabilities, and service means to match slide `pe5` p. 4 Jackson network ($\lambda = 4\text{ job/s}$ entering `I/O` at $0.05\text{ s}$ $\to$ `CPU` $0.04\text{ s}$ $\to$ `Printer` $0.5$ / `Disk` $0.5$; `Printer` $0.03\text{ s}$ $\to$ `CPU`; `Disk` $0.06\text{ s}$ $\to$ `CPU` $0.6$ / exit $0.4$; expected $\rho_{\text{CPU}}=0.8, \rho_{\text{Printer}}=0.3, \rho_{\text{Disk}}=0.6, \rho_{\text{IO}}=0.2$, $E[R] \approx 1.545\text{ s}$).
 
 #### Verification Gate
-- [ ] Runtime invariant `n == b + len(core_queue) + len(thread_queue) + n_io`, `n <= K`, `b <= c`, `u <= T` holds at every event boundary for EL, KT, and VT.
-- [ ] Smoke check against `docs/review_feedback.md` Table 30 ($c = 4, T = 32, E[d] = 190\text{ ms}$, overload) confirms KT gives $X \approx 0.16\text{ req/ms}$ and $U \approx 0.4$.
-- [ ] Commit Milestone 3 changes locally on `main` using `[MODELS] - <description>`.
+- [x] Runtime invariant `n == b + len(core_queue) + len(thread_queue) + n_io`, `n <= K`, `b <= c`, `u <= T` holds at every event boundary for EL, KT, and VT.
+- [x] Smoke check against `docs/review_feedback.md` Table 30 ($c = 4, T = 32, E[d] = 190\text{ ms}$, overload) confirms KT gives $X \approx 0.16\text{ req/ms}$ and $U \approx 0.4$.
+- [x] Commit Milestone 3 changes locally on `main` using `[MODELS] - <description>`.
 
 ---
 

@@ -3,22 +3,23 @@
 # BkitEvsim - System Performance Evaluation Simulation (CO3007)
 #
 """
-Scenario 5: Multi-Stage Queuing Network (Figure 1 of docs/docs.pdf) with
-Asynchronous Runtime CPU Stage (Node.js, Bun, or Java Loom).
+Open Jackson Queuing Network matching Course Slide pe5 p. 4.
 
-Topology:
-    SourceLP -> IODeviceLP (M/M/1, mu4=500 rps)
-             -> CPU Stage (NodeJSRuntimeLP / BunRuntimeLP / JavaLoomRuntimeLP)
-             -> RouterLP:
-                  - p_printer = 0.25 -> PrinterLP (M/M/1, mu2=200 rps) -> IODeviceLP
-                  - p_disk    = 0.75 -> DiskLP    (M/M/1, mu3=400 rps):
-                                          - p_feedback = 0.30 -> IODeviceLP
-                                          - p_exit     = 0.70 -> SinkLP
+Topology (4 M/M/1 FCFS stations, external Poisson arrivals at I/O):
+    Source -> I/O (E[S]=0.05 s) --(1.0)--> CPU (E[S]=0.04 s)
+              CPU --(0.5)--> Printer (E[S]=0.03 s) --(1.0)--> CPU
+              CPU --(0.5)--> Disk    (E[S]=0.06 s) --(0.6)--> CPU
+                                                   --(0.4)--> Sink
+
+Analytical steady state at lambda = 4.0 job/s:
+    rho_io = 0.20, rho_cpu = 0.80, rho_printer = 0.30, rho_disk = 0.60,
+    E[r] = 1.544643 s (~1.545 s).
 """
 from __future__ import annotations
 
 from collections import deque
-from typing import Any, Deque, Dict, List, Optional
+from dataclasses import dataclass
+from typing import Any, Deque, Dict, List, Tuple
 
 import numpy as np
 
@@ -29,32 +30,23 @@ from bkitevsim.core import (
     Simulation,
     SimulationOptions,
 )
-from bkitevsim.runtimes import (
-    MetricsCollector,
-    RequestSpec,
-    RuntimeConfig,
-    RuntimeEventType,
-    bun_default_config,
-    create_runtime_lp,
-    java_loom_default_config,
-    nodejs_default_config,
-)
 
-_NETWORK_EVENT_SERVICE_COMPLETE = "NETWORK_SERVICE_COMPLETE"
-
-_CONFIG_FACTORIES = {
-    "nodejs": nodejs_default_config,
-    "node": nodejs_default_config,
-    "node.js": nodejs_default_config,
-    "bun": bun_default_config,
-    "java_loom": java_loom_default_config,
-    "javaloom": java_loom_default_config,
-    "loom": java_loom_default_config,
-}
+_EVENT_ARRIVAL = "JACKSON_GENERATE"
+_EVENT_JOB = "JACKSON_JOB"
+_EVENT_DONE = "JACKSON_SERVICE_DONE"
 
 
-class NetworkSourceLP(BkSysLogicalProcess):
-    """Poisson arrival generator feeding Figure 1's IODeviceLP."""
+@dataclass(slots=True)
+class NetworkJob:
+    """Job traversing the 4-station Jackson network."""
+
+    job_id: int
+    arrival_time: float
+    hops: int = 0
+
+
+class JacksonSourceLP(BkSysLogicalProcess):
+    """External Poisson arrival source feeding the I/O station."""
 
     def __init__(
         self,
@@ -62,486 +54,332 @@ class NetworkSourceLP(BkSysLogicalProcess):
         target_lp_id: int,
         arrival_rate: float,
         sim_time: float,
-        seed: int = 42,
+        rng: np.random.Generator,
     ) -> None:
         super().__init__(lp_id, BkSysLogicalProcessState())
         self.target_lp_id = target_lp_id
-        self.arrival_rate = arrival_rate
-        self.sim_time = sim_time
-        self._rng = np.random.default_rng(seed)
+        self.arrival_rate = float(arrival_rate)
+        self.sim_time = float(sim_time)
+        self._rng = rng
         self.generated: int = 0
-        self._next_request_id: int = 1
+        self._next_job_id: int = 1
+
+    def _schedule_next(self, target_t: float) -> None:
+        if target_t < self.sim_time:
+            self.send_event(
+                Event(
+                    timestamp=target_t,
+                    sender_id=self.lp_id,
+                    receiver_id=self.lp_id,
+                    event_type=_EVENT_ARRIVAL,
+                )
+            )
 
     def initialize(self) -> None:
         """Schedule first Poisson arrival."""
         first_t = float(self._rng.exponential(1.0 / self.arrival_rate))
-        if first_t < self.sim_time:
-            self.send_event(
-                Event(
-                    timestamp=first_t,
-                    sender_id=self.lp_id,
-                    receiver_id=self.lp_id,
-                    event_type=RuntimeEventType.GENERATE_ARRIVAL,
-                )
-            )
+        self._schedule_next(first_t)
 
     def handle_event(self, event: Event) -> None:
-        """Emit a new RequestSpec into the network and schedule the next arrival."""
-        if event.event_type != RuntimeEventType.GENERATE_ARRIVAL:
+        """Emit a job to the I/O station and schedule the next Poisson arrival."""
+        if event.event_type != _EVENT_ARRIVAL:
             return
         now = event.timestamp
         self.local_virt_time = now
 
-        req_id = self._next_request_id
-        self._next_request_id += 1
+        job = NetworkJob(job_id=self._next_job_id, arrival_time=now, hops=0)
+        self._next_job_id += 1
         self.generated += 1
 
-        req = RequestSpec(
-            request_id=req_id,
-            arrival_time=now,
-            cpu_before_io=0.0,
-            io_wait=0.0,
-            cpu_after_io=0.0,
-            metadata={
-                "origin_arrival_time": now,
-                "stage_arrival_time": now,
-                "hops": 0,
-            },
-        )
         self.send_event(
             Event(
                 timestamp=now,
                 sender_id=self.lp_id,
                 receiver_id=self.target_lp_id,
-                event_type=RuntimeEventType.REQUEST_ARRIVAL,
-                payload=req,
+                event_type=_EVENT_JOB,
+                payload=job,
             )
         )
-
         next_t = now + float(self._rng.exponential(1.0 / self.arrival_rate))
-        if next_t < self.sim_time:
-            self.send_event(
-                Event(
-                    timestamp=next_t,
-                    sender_id=self.lp_id,
-                    receiver_id=self.lp_id,
-                    event_type=RuntimeEventType.GENERATE_ARRIVAL,
-                )
-            )
+        self._schedule_next(next_t)
 
 
-class MM1StageLP(BkSysLogicalProcess):
-    """Single-server M/M/1 queueing station with optional per-CPU-visit demand sampling."""
+class MM1StationLP(BkSysLogicalProcess):
+    """Single-server M/M/1 FCFS station with probabilistic outbound routing."""
 
     def __init__(
         self,
         lp_id: int,
-        service_rate: float,
-        next_lp_id: int,
+        name: str,
+        mean_service_s: float,
+        routes: List[Tuple[int, float]],
         sim_time: float,
         warmup_time: float,
-        seed: int,
-        outbound_event_type: str = RuntimeEventType.REQUEST_ARRIVAL,
-        sample_cpu_demands: bool = False,
-        cpu_before_ms: float = 2.5,
-        io_wait_ms: float = 5.0,
-        cpu_after_ms: float = 1.0,
-        blocking_prob: float = 0.10,
-        pinning_prob: float = 0.10,
+        rng: np.random.Generator,
     ) -> None:
         super().__init__(lp_id, BkSysLogicalProcessState())
-        self.service_rate = service_rate
-        self.next_lp_id = next_lp_id
-        self.sim_time = sim_time
-        self.outbound_event_type = outbound_event_type
-        self.sample_cpu_demands = sample_cpu_demands
-        self.cpu_before_ms = cpu_before_ms
-        self.io_wait_ms = io_wait_ms
-        self.cpu_after_ms = cpu_after_ms
-        self.blocking_prob = blocking_prob
-        self.pinning_prob = pinning_prob
+        self.name = name
+        self.mean_service_s = float(mean_service_s)
+        self.routes = routes
+        self.sim_time = float(sim_time)
+        self.warmup_time = float(warmup_time)
+        self._rng = rng
 
-        self._rng = np.random.default_rng(seed)
         self._busy: bool = False
-        self._queue: Deque[RequestSpec] = deque()
+        self._queue: Deque[NetworkJob] = deque()
         self.in_system: int = 0
-        self.metrics = MetricsCollector(warmup_time=warmup_time, num_servers=1)
+
+        self._last_t: float = 0.0
+        self._busy_area: float = 0.0
+        self._system_area: float = 0.0
 
     def initialize(self) -> None:
-        """Record initial idle state at t=0."""
-        self._update_state(0.0)
+        """Initialize integration baseline at t = 0."""
+        self._last_t = 0.0
 
-    def handle_event(self, event: Event) -> None:
-        """Process arrival or service completion at this M/M/1 stage."""
-        now = event.timestamp
-        self.local_virt_time = now
+    def _integrate_until(self, now: float) -> None:
+        if now > self._last_t:
+            lo = self._last_t if self._last_t > self.warmup_time else self.warmup_time
+            hi = now if now < self.sim_time else self.sim_time
+            if hi > lo:
+                dt = hi - lo
+                if self._busy:
+                    self._busy_area += dt
+                self._system_area += self.in_system * dt
+            self._last_t = now
 
-        if event.event_type in (RuntimeEventType.REQUEST_ARRIVAL, RuntimeEventType.STAGE_EXIT):
-            req: RequestSpec = event.payload
-            self.in_system += 1
-            self.metrics.record_arrival(now, True)
-            if not self._busy:
-                self._start_service(now, req)
-            else:
-                self._queue.append(req)
-            self._update_state(now)
-        elif event.event_type == _NETWORK_EVENT_SERVICE_COMPLETE:
-            req = event.payload
-            self.in_system -= 1
-            self._busy = False
-            self._forward(now, req)
-            if self._queue:
-                next_req = self._queue.popleft()
-                self._start_service(now, next_req)
-            self._update_state(now)
-
-    def _start_service(self, now: float, req: RequestSpec) -> None:
-        """Occupy server and schedule service completion."""
+    def _start_service(self, now: float, job: NetworkJob) -> None:
         self._busy = True
-        dur = float(self._rng.exponential(1.0 / self.service_rate))
+        dur = float(self._rng.exponential(self.mean_service_s))
         self.send_event(
             Event(
                 timestamp=now + dur,
                 sender_id=self.lp_id,
                 receiver_id=self.lp_id,
-                event_type=_NETWORK_EVENT_SERVICE_COMPLETE,
-                payload=req,
+                event_type=_EVENT_DONE,
+                payload=job,
             )
         )
 
-    def _forward(self, now: float, req: RequestSpec) -> None:
-        """Forward request to next LP, optionally populating fresh CPU visit demands."""
-        req.metadata["hops"] = req.metadata.get("hops", 0) + 1
-        req.metadata["stage_arrival_time"] = now
-        if self.sample_cpu_demands:
-            # Reset req.arrival_time to CPU stage entry while keeping metadata["origin_arrival_time"]
-            # intact so CPU MetricsCollector measures per-visit sojourn without double-counting loops.
-            req.arrival_time = now
-            req.cpu_before_io = float(self._rng.exponential(self.cpu_before_ms / 1000.0))
-            req.io_wait = float(self._rng.exponential(self.io_wait_ms / 1000.0))
-            req.cpu_after_io = float(self._rng.exponential(self.cpu_after_ms / 1000.0))
-            req.is_blocking_syscall = bool(self._rng.random() < self.blocking_prob)
-            req.is_pinned_section = bool(self._rng.random() < self.pinning_prob)
+    def _pick_next_lp(self) -> int:
+        if len(self.routes) == 1:
+            return self.routes[0][0]
+        u = float(self._rng.random())
+        cum = 0.0
+        for dest_id, prob in self.routes[:-1]:
+            cum += prob
+            if u < cum:
+                return dest_id
+        return self.routes[-1][0]
 
-        self.send_event(
-            Event(
-                timestamp=now,
-                sender_id=self.lp_id,
-                receiver_id=self.next_lp_id,
-                event_type=self.outbound_event_type,
-                payload=req,
+    def handle_event(self, event: Event) -> None:
+        """Process job arrival or service completion at this M/M/1 station."""
+        now = event.timestamp
+        self.local_virt_time = now
+        self._integrate_until(now)
+
+        if event.event_type == _EVENT_JOB:
+            job: NetworkJob = event.payload
+            self.in_system += 1
+            if not self._busy:
+                self._start_service(now, job)
+            else:
+                self._queue.append(job)
+        elif event.event_type == _EVENT_DONE:
+            job = event.payload
+            self.in_system -= 1
+            self._busy = False
+            job.hops += 1
+            dest_lp_id = self._pick_next_lp()
+            self.send_event(
+                Event(
+                    timestamp=now,
+                    sender_id=self.lp_id,
+                    receiver_id=dest_lp_id,
+                    event_type=_EVENT_JOB,
+                    payload=job,
+                )
             )
-        )
-
-    def _update_state(self, now: float) -> None:
-        """Update time-weighted utilization and occupancy metrics."""
-        self.metrics.update_state(
-            now=now,
-            queue_len=len(self._queue),
-            in_system=self.in_system,
-            busy_servers=1 if self._busy else 0,
-            memory_mb=0.0,
-        )
+            if self._queue:
+                self._start_service(now, self._queue.popleft())
 
     def finalize(self) -> None:
-        """Flush metrics up to sim_time."""
-        self.metrics.finalize(self.sim_time)
+        """Flush remaining area up to sim_time."""
+        self._integrate_until(self.sim_time)
+
+    def utilization(self) -> float:
+        """Return measured utilization over [warmup_time, sim_time]."""
+        window = self.sim_time - self.warmup_time
+        return self._busy_area / window if window > 0.0 else 0.0
+
+    def mean_in_system(self) -> float:
+        """Return time-averaged number of jobs at this station."""
+        window = self.sim_time - self.warmup_time
+        return self._system_area / window if window > 0.0 else 0.0
 
 
-class ProbabilisticRouterLP(BkSysLogicalProcess):
-    """Zero-delay probabilistic router splitting CPU exits between Printer and Disk."""
+class JacksonSinkLP(BkSysLogicalProcess):
+    """Collects completed jobs exiting Disk -> Sink."""
 
-    def __init__(
-        self,
-        lp_id: int,
-        branches: List[tuple[float, int, str]],
-        seed: int = 42,
-    ) -> None:
+    def __init__(self, lp_id: int, warmup_time: float, sim_time: float) -> None:
         super().__init__(lp_id, BkSysLogicalProcessState())
-        self.branches = branches
-        self._rng = np.random.default_rng(seed)
-
-    def initialize(self) -> None:
-        pass
-
-    def handle_event(self, event: Event) -> None:
-        """Route incoming request instantaneously according to branch probabilities."""
-        now = event.timestamp
-        self.local_virt_time = now
-        req: RequestSpec = event.payload
-
-        u = float(self._rng.random())
-        cumulative = 0.0
-        target_id = self.branches[-1][1]
-        out_type = self.branches[-1][2]
-        for prob, lp_target, ev_type in self.branches:
-            cumulative += prob
-            if u < cumulative:
-                target_id = lp_target
-                out_type = ev_type
-                break
-
-        self.send_event(
-            Event(
-                timestamp=now,
-                sender_id=self.lp_id,
-                receiver_id=target_id,
-                event_type=out_type,
-                payload=req,
-            )
-        )
-
-
-class DiskFeedbackLP(MM1StageLP):
-    """M/M/1 Disk station with probabilistic feedback to IODeviceLP or exit to SinkLP."""
-
-    def __init__(
-        self,
-        lp_id: int,
-        service_rate: float,
-        feedback_lp_id: int,
-        sink_lp_id: int,
-        p_feedback: float,
-        sim_time: float,
-        warmup_time: float,
-        seed: int,
-    ) -> None:
-        super().__init__(
-            lp_id=lp_id,
-            service_rate=service_rate,
-            next_lp_id=sink_lp_id,
-            sim_time=sim_time,
-            warmup_time=warmup_time,
-            seed=seed,
-        )
-        self.feedback_lp_id = feedback_lp_id
-        self.sink_lp_id = sink_lp_id
-        self.p_feedback = p_feedback
-        self._route_rng = np.random.default_rng(seed + 1000)
-
-    def _forward(self, now: float, req: RequestSpec) -> None:
-        """Loop back to IODeviceLP with probability p_feedback, else exit to SinkLP."""
-        req.metadata["hops"] = req.metadata.get("hops", 0) + 1
-        req.metadata["stage_arrival_time"] = now
-        if self._route_rng.random() < self.p_feedback:
-            target = self.feedback_lp_id
-            ev_type = RuntimeEventType.REQUEST_ARRIVAL
-        else:
-            target = self.sink_lp_id
-            ev_type = RuntimeEventType.STAGE_EXIT
-
-        self.send_event(
-            Event(
-                timestamp=now,
-                sender_id=self.lp_id,
-                receiver_id=target,
-                event_type=ev_type,
-                payload=req,
-            )
-        )
-
-
-class NetworkSinkLP(BkSysLogicalProcess):
-    """Collects completed jobs leaving the queuing network and computes sojourn metrics."""
-
-    def __init__(self, lp_id: int, warmup_time: float) -> None:
-        super().__init__(lp_id, BkSysLogicalProcessState())
-        self.warmup_time = warmup_time
+        self.warmup_time = float(warmup_time)
+        self.sim_time = float(sim_time)
         self.total_completed: int = 0
-        self.sojourn_times_ms: List[float] = []
-        self.hops: List[int] = []
+        self.completed_in_window: int = 0
+        self.sum_response_s: float = 0.0
+        self.sum_hops: int = 0
 
     def initialize(self) -> None:
-        pass
+        """SinkLP is purely reactive."""
 
     def handle_event(self, event: Event) -> None:
-        """Record total completion and steady-state end-to-end sojourn samples."""
+        """Record completed job sojourn time and hop count."""
+        if event.event_type != _EVENT_JOB:
+            return
         now = event.timestamp
         self.local_virt_time = now
-        req: RequestSpec = event.payload
+        job: NetworkJob = event.payload
         self.total_completed += 1
-
-        origin_t = float(req.metadata.get("origin_arrival_time", req.arrival_time))
-        if origin_t >= self.warmup_time:
-            self.sojourn_times_ms.append((now - origin_t) * 1000.0)
-            self.hops.append(int(req.metadata.get("hops", 1)))
-
-
-def _build_cpu_config(
-    runtime_name: str,
-    sim_time: float,
-    warmup_time: float,
-    config_overrides: Optional[Dict[str, Any]],
-) -> RuntimeConfig:
-    """Create RuntimeConfig for the CPU stage LP."""
-    key = runtime_name.strip().lower().replace("-", "_").replace(" ", "_")
-    factory = _CONFIG_FACTORIES.get(key)
-    if factory is None:
-        raise ValueError(f"Unknown runtime '{runtime_name}'")
-    overrides: Dict[str, Any] = {"end_time": sim_time, "warmup_time": warmup_time}
-    if config_overrides:
-        overrides.update(config_overrides)
-    return factory(**overrides)
+        if self.warmup_time <= now <= self.sim_time:
+            self.completed_in_window += 1
+            self.sum_response_s += now - job.arrival_time
+            self.sum_hops += job.hops
 
 
-def run_queuing_network_scenario(
-    runtime_name: str,
-    arrival_rate: float = 120.0,
-    sim_time: float = 20.0,
-    warmup_time: float = 4.0,
-    seed: int = 42,
-    config_overrides: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
-    """Run Figure 1 Multi-Stage Queuing Network with the chosen async runtime at CPU stage.
+def theoretical_jackson_pe5(arrival_rate: float = 4.0) -> Dict[str, float]:
+    """Return exact open-Jackson analytical values for slide pe5 p. 4."""
+    lam_io = float(arrival_rate)
+    # lambda_cpu = lam_io + 0.5*lambda_cpu + 0.6*(0.5*lambda_cpu) => 0.2*lambda_cpu = lam_io
+    lam_cpu = lam_io / 0.2
+    lam_printer = 0.5 * lam_cpu
+    lam_disk = 0.5 * lam_cpu
 
-    Returns:
-        Dictionary of end-to-end sojourn percentiles, throughput, stage utilizations,
-        flow conservation verification, and full CPU stage statistics.
-    """
-    cpu_cfg = _build_cpu_config(runtime_name, sim_time, warmup_time, config_overrides)
+    rho_io = lam_io * 0.05
+    rho_cpu = lam_cpu * 0.04
+    rho_printer = lam_printer * 0.03
+    rho_disk = lam_disk * 0.06
 
-    source_lp = NetworkSourceLP(
-        lp_id=1, target_lp_id=2, arrival_rate=arrival_rate, sim_time=sim_time, seed=seed
-    )
-    io_device_lp = MM1StageLP(
-        lp_id=2,
-        service_rate=500.0,
-        next_lp_id=3,
-        sim_time=sim_time,
-        warmup_time=warmup_time,
-        seed=seed + 1,
-        outbound_event_type=RuntimeEventType.REQUEST_ARRIVAL,
-        sample_cpu_demands=True,
-        cpu_before_ms=2.5,
-        io_wait_ms=5.0,
-        cpu_after_ms=1.0,
-        blocking_prob=0.10,
-        pinning_prob=0.10,
-    )
-    # Figure 1 Jackson feedback loop probabilities:
-    # p_feedback_total = 0.25 (Printer) + 0.75 * 0.30 (Disk->I/O) = 0.475,
-    # yielding V_IO = V_CPU = 1 / (1 - 0.475) = 1.9048 CPU visits/job and
-    # 2 * V_CPU = 3.8095 stage hops/job (2 hops per I/O->CPU->Printer/Disk cycle).
-    cpu_lp = create_runtime_lp(runtime_name, lp_id=3, config=cpu_cfg, next_lp_id=4)
-    router_lp = ProbabilisticRouterLP(
-        lp_id=4,
-        branches=[
-            (0.25, 5, RuntimeEventType.REQUEST_ARRIVAL),
-            (0.75, 6, RuntimeEventType.REQUEST_ARRIVAL),
-        ],
-        seed=seed + 2,
-    )
-    printer_lp = MM1StageLP(
-        lp_id=5,
-        service_rate=200.0,
-        next_lp_id=2,
-        sim_time=sim_time,
-        warmup_time=warmup_time,
-        seed=seed + 3,
-        outbound_event_type=RuntimeEventType.REQUEST_ARRIVAL,
-    )
-    disk_lp = DiskFeedbackLP(
-        lp_id=6,
-        service_rate=400.0,
-        feedback_lp_id=2,
-        sink_lp_id=7,
-        p_feedback=0.30,
-        sim_time=sim_time,
-        warmup_time=warmup_time,
-        seed=seed + 4,
-    )
-    sink_lp = NetworkSinkLP(lp_id=7, warmup_time=warmup_time)
-
-    sim = Simulation(
-        SimulationOptions(
-            end_time=sim_time,
-            dispatcher="sequential",
-            bucket_width=0.01,
-        )
-    )
-    sim.lps = {
-        1: source_lp,
-        2: io_device_lp,
-        3: cpu_lp,
-        4: router_lp,
-        5: printer_lp,
-        6: disk_lp,
-        7: sink_lp,
-    }
-    sim.run()
-
-    # Exact flow conservation invariant across [0, sim_time]: every zero-delay stage
-    # transition occurs instantaneously, so no job sits "on the wire" at sim_time.
-    generated = source_lp.generated
-    completed = sink_lp.total_completed
-    dropped = cpu_lp.metrics.total_dropped
-    in_flight = (
-        io_device_lp.in_system
-        + cpu_lp._in_system
-        + printer_lp.in_system
-        + disk_lp.in_system
-    )
-    flow_conserved = generated == (completed + dropped + in_flight)
-
-    window = max(0.0, sim_time - warmup_time)
-    window_completed = len(sink_lp.sojourn_times_ms)
-    throughput_rps = (window_completed / window) if window > 0.0 else 0.0
-
-    if sink_lp.sojourn_times_ms:
-        arr = np.asarray(sink_lp.sojourn_times_ms, dtype=np.float64)
-        sojourn_mean = float(np.mean(arr))
-        p50, p95, p99 = (float(x) for x in np.percentile(arr, [50.0, 95.0, 99.0]))
-        mean_hops = float(np.mean(sink_lp.hops))
-    else:
-        sojourn_mean = p50 = p95 = p99 = mean_hops = 0.0
-
-    cpu_stats = cpu_lp.get_statistics()
+    l_total = sum(r / (1.0 - r) for r in (rho_io, rho_cpu, rho_printer, rho_disk))
+    mean_response_s = l_total / lam_io
     return {
-        "runtime": cpu_cfg.name,
-        "seed": seed,
-        "arrival_rate": arrival_rate,
-        "generated": generated,
-        "completed": completed,
-        "dropped": dropped,
-        "in_flight": in_flight,
-        "flow_conserved": flow_conserved,
-        "throughput_rps": throughput_rps,
-        "sojourn_mean_ms": sojourn_mean,
-        "sojourn_p50_ms": p50,
-        "sojourn_p95_ms": p95,
-        "sojourn_p99_ms": p99,
-        "mean_hops": mean_hops,
-        "io_device_util": io_device_lp.metrics.summary()["utilization"],
-        "printer_util": printer_lp.metrics.summary()["utilization"],
-        "disk_util": disk_lp.metrics.summary()["utilization"],
-        "cpu_util": cpu_stats["utilization"],
-        "cpu_stats": cpu_stats,
+        "theoretical_rho_io": rho_io,
+        "theoretical_rho_cpu": rho_cpu,
+        "theoretical_rho_printer": rho_printer,
+        "theoretical_rho_disk": rho_disk,
+        "theoretical_mean_in_system": l_total,
+        "theoretical_mean_response_s": mean_response_s,
     }
 
 
-def _print_network_comparison() -> None:
-    """Compare Node.js, Bun, and Java Loom in the Figure 1 multi-stage queuing network."""
-    header = (
-        f"{'Runtime':<10} | {'Gen':>5} | {'Comp':>5} | {'Drop':>4} | {'InFlt':>5} | "
-        f"{'Consv':<5} | {'Tput':>6} | {'Mean(ms)':>8} | {'p95(ms)':>8} | "
-        f"{'p99(ms)':>8} | {'CPU_u':>5} | {'IO_u':>5} | {'Prn_u':>5} | {'Dsk_u':>5}"
-    )
-    print("\n=== Scenario 5: Figure 1 Multi-Stage Queuing Network (lambda=120 rps) ===")
-    print(header)
-    print("-" * len(header))
+def run_jackson_pe5(
+    arrival_rate: float = 4.0,
+    sim_time: float = 5000.0,
+    warmup_time: float = 500.0,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Run the slide pe5 p. 4 open Jackson queuing network simulation."""
+    if not (0.0 <= warmup_time < sim_time):
+        raise ValueError("Must satisfy 0.0 <= warmup_time < sim_time")
+    if arrival_rate <= 0.0:
+        raise ValueError("arrival_rate must be > 0")
 
-    for rt_name in ("nodejs", "bun", "java_loom"):
-        res = run_queuing_network_scenario(rt_name)
-        print(
-            f"{res['runtime']:<10} | {res['generated']:>5d} | {res['completed']:>5d} | "
-            f"{res['dropped']:>4d} | {res['in_flight']:>5d} | "
-            f"{str(res['flow_conserved']):<5} | {res['throughput_rps']:>6.1f} | "
-            f"{res['sojourn_mean_ms']:>8.2f} | {res['sojourn_p95_ms']:>8.2f} | "
-            f"{res['sojourn_p99_ms']:>8.2f} | {res['cpu_util']:>5.3f} | "
-            f"{res['io_device_util']:>5.3f} | {res['printer_util']:>5.3f} | "
-            f"{res['disk_util']:>5.3f}"
-        )
+    ss = np.random.SeedSequence(seed)
+    rngs = [np.random.default_rng(child) for child in ss.spawn(5)]
+
+    source_id, io_id, cpu_id, printer_id, disk_id, sink_id = 1, 2, 3, 4, 5, 6
+
+    source_lp = JacksonSourceLP(source_id, io_id, arrival_rate, sim_time, rngs[0])
+    io_lp = MM1StationLP(
+        io_id, "I/O", 0.05, [(cpu_id, 1.0)], sim_time, warmup_time, rngs[1]
+    )
+    cpu_lp = MM1StationLP(
+        cpu_id,
+        "CPU",
+        0.04,
+        [(printer_id, 0.5), (disk_id, 0.5)],
+        sim_time,
+        warmup_time,
+        rngs[2],
+    )
+    printer_lp = MM1StationLP(
+        printer_id, "Printer", 0.03, [(cpu_id, 1.0)], sim_time, warmup_time, rngs[3]
+    )
+    disk_lp = MM1StationLP(
+        disk_id,
+        "Disk",
+        0.06,
+        [(cpu_id, 0.6), (sink_id, 0.4)],
+        sim_time,
+        warmup_time,
+        rngs[4],
+    )
+    sink_lp = JacksonSinkLP(sink_id, warmup_time, sim_time)
+
+    options = SimulationOptions(
+        end_time=sim_time,
+        dispatcher="sequential",
+        bucket_width=0.05,
+    )
+    sim = Simulation(options)
+    for lp in (source_lp, io_lp, cpu_lp, printer_lp, disk_lp, sink_lp):
+        sim.lps[lp.lp_id] = lp
+
+    sim_stats = sim.run()
+
+    window = sim_time - warmup_time
+    n_comp = sink_lp.completed_in_window
+    stations = (io_lp, cpu_lp, printer_lp, disk_lp)
+    in_system_end = sum(st.in_system for st in stations)
+    flow_conserved = source_lp.generated == (sink_lp.total_completed + in_system_end)
+
+    l_io = io_lp.mean_in_system()
+    l_cpu = cpu_lp.mean_in_system()
+    l_printer = printer_lp.mean_in_system()
+    l_disk = disk_lp.mean_in_system()
+    theory = theoretical_jackson_pe5(arrival_rate)
+
+    return {
+        "arrival_rate": float(arrival_rate),
+        "sim_time": float(sim_time),
+        "warmup_time": float(warmup_time),
+        "seed": int(seed),
+        "rho_io": io_lp.utilization(),
+        "rho_cpu": cpu_lp.utilization(),
+        "rho_printer": printer_lp.utilization(),
+        "rho_disk": disk_lp.utilization(),
+        "L_io": l_io,
+        "L_cpu": l_cpu,
+        "L_printer": l_printer,
+        "L_disk": l_disk,
+        "mean_in_system": l_io + l_cpu + l_printer + l_disk,
+        "mean_response_s": sink_lp.sum_response_s / n_comp if n_comp > 0 else 0.0,
+        "throughput_rps": n_comp / window,
+        "mean_hops": sink_lp.sum_hops / n_comp if n_comp > 0 else 0.0,
+        "generated": source_lp.generated,
+        "completed": sink_lp.total_completed,
+        "completed_in_window": n_comp,
+        "in_system_end": in_system_end,
+        "flow_conserved": flow_conserved,
+        "events_processed": int(sim_stats.get("events_processed", 0)),
+        "wall_time": float(sim_stats.get("wall_time", 0.0)),
+        **theory,
+    }
 
 
 if __name__ == "__main__":
-    _print_network_comparison()
+    res = run_jackson_pe5()
+    print(
+        f"pe5 p.4 Jackson Network (lambda={res['arrival_rate']} job/s, "
+        f"sim={res['sim_time']}s, warmup={res['warmup_time']}s):"
+    )
+    print(
+        f"  rho_io={res['rho_io']:.4f} (th={res['theoretical_rho_io']:.4f}), "
+        f"rho_cpu={res['rho_cpu']:.4f} (th={res['theoretical_rho_cpu']:.4f}), "
+        f"rho_printer={res['rho_printer']:.4f} (th={res['theoretical_rho_printer']:.4f}), "
+        f"rho_disk={res['rho_disk']:.4f} (th={res['theoretical_rho_disk']:.4f})"
+    )
+    print(
+        f"  E[r]={res['mean_response_s']:.4f}s (th={res['theoretical_mean_response_s']:.4f}s), "
+        f"X={res['throughput_rps']:.4f} job/s, flow_conserved={res['flow_conserved']}"
+    )
