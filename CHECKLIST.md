@@ -15,8 +15,8 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 | **1** | `[DOCS]` | Orchestrator Agent, Documentation Agent | `.gitignore`, `AGENTS.md`, `CHECKLIST.md` | Done | Committed (`[DOCS]`) |
 | **2** | `[CORE]` | Coder Orchestration Agent | `ladder_queue.py`, `logical_coProcess.py`, `coroutine_network_sim.py`, `Makefile`, `README.md` | Done | Committed (`[CORE]`) |
 | **3** | `[RUNTIMES]` | Coder Orchestration Agent, Nodejs Worker Agent, Bun Worker Agent, Java Loom Worker Agent | `bkitevsim/runtimes/` (`models.py`, `base.py`, `nodejs.py`, `bun.py`, `java_loom.py`, `__init__.py`) | Done | Committed (`[RUNTIMES]`) |
-| **4** | `[SCENARIOS]` | Performance Evaluation Agent, Coder Orchestration Agent | `scenarios/async_benchmarks.py`, `scenarios/queuing_network_async.py` | In Progress | Pending (`[SCENARIOS] - ...`) |
-| **5** | `[TEST]` | E2E Testing Agent | `tests/test_ladder_queue.py`, `test_core_dispatchers.py`, `test_coroutine_asyncio.py`, `test_analytical_validation.py`, `test_runtimes_e2e.py` | Not Started | Pending (`[TEST] - ...`) |
+| **4** | `[SCENARIOS]` | Performance Evaluation Agent, Coder Orchestration Agent | `scenarios/async_benchmarks.py`, `scenarios/queuing_network_async.py` | Done | Committed (`[SCENARIOS]`) |
+| **5** | `[TEST]` | E2E Testing Agent | `tests/test_ladder_queue.py`, `test_core_dispatchers.py`, `test_coroutine_asyncio.py`, `test_analytical_validation.py`, `test_runtimes_e2e.py` | In Progress | Pending (`[TEST] - ...`) |
 | **6** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent, Orchestrator Agent | `benchmarks/run_experiments.py`, `report/data/`, `report/figures/`, `report/REPORT.md`, `report/README.md`, `CHANGELOG.md` | Not Started | Pending (`[REPORT] - ...`) |
 
 ---
@@ -89,17 +89,17 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 - **Objective:** Build realistic benchmark scenarios directly addressing the shortcomings identified in `docs/old_research.txt` and matching the course forum architecture (`docs/thread.html` Figure 1).
 
 #### Deliverables
-- [ ] `scenarios/async_benchmarks.py` — Implement 4 realistic comparative workloads across Node.js, Bun, and Java Loom:
-  1. [ ] **Workload 1 — High-Concurrency I/O-Bound Gateway:** High arrival rate, shallow CPU per request, fan-out async downstream I/O.
-  2. [ ] **Workload 2 — Mixed CPU + Async I/O Pipeline:** Interleaved compute bursts and non-blocking I/O exposing single-loop vs. multi-carrier scheduling trade-offs.
-  3. [ ] **Workload 3 — Blocking & Carrier Pinning Stress:** Contention via blocking syscalls / `libuv` saturation / Java Loom `synchronized` pinning.
-  4. [ ] **Workload 4 — Bursty Traffic & Tail-Latency Saturation:** Heavy-tailed / bursty arrival process testing queue stability, p95/p99/p999 tail latency, and backpressure recovery.
-- [ ] `scenarios/queuing_network_async.py` — Implement the **Figure 1 Multi-Stage Queuing Network** (`docs/thread.html`) combining dispatcher/scheduler stages, async service stations, feedback/routing probabilities, and end-to-end sojourn time validation.
+- [x] `scenarios/async_benchmarks.py` — Implement 4 realistic comparative workloads across Node.js, Bun, and Java Loom:
+  1. [x] **Workload 1 — High-Concurrency I/O-Bound Gateway:** High arrival rate, shallow CPU per request, fan-out async downstream I/O.
+  2. [x] **Workload 2 — Mixed CPU + Async I/O Pipeline:** Interleaved compute bursts and non-blocking I/O exposing single-loop vs. multi-carrier scheduling trade-offs.
+  3. [x] **Workload 3 — Blocking & Carrier Pinning Stress:** Contention via blocking syscalls / `libuv` saturation / Java Loom `synchronized` pinning.
+  4. [x] **Workload 4 — Bursty Traffic & Tail-Latency Saturation:** Heavy-tailed / bursty arrival process testing queue stability, p95/p99/p999 tail latency, and backpressure recovery.
+- [x] `scenarios/queuing_network_async.py` — Implement the **Figure 1 Multi-Stage Queuing Network** (`docs/thread.html`) combining dispatcher/scheduler stages, async service stations, feedback/routing probabilities, and end-to-end sojourn time validation.
 
 #### Verification Gate
-- [ ] Both scenario modules run deterministically with configurable random seeds, arrival rates ($\lambda$), concurrency levels, and runtime selections.
-- [ ] Metrics include throughput, mean latency, p50/p95/p99 tail latency, utilization ($\rho$), queue length, context switches, and blocking/pinning rates.
-- [ ] Commit Milestone 4 changes locally on `main` using `[SCENARIOS] - <description>`.
+- [x] Both scenario modules run deterministically with configurable random seeds, arrival rates ($\lambda$), concurrency levels, and runtime selections.
+- [x] Metrics include throughput, mean latency, p50/p95/p99 tail latency, utilization ($\rho$), queue length, context switches, and blocking/pinning rates.
+- [x] Commit Milestone 4 changes locally on `main` using `[SCENARIOS] - <description>`.
 
 ---
 
