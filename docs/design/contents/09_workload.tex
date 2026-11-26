@@ -1,0 +1,48 @@
+% ============================================================
+% 09_workload.tex  --  Muc 9: Workload   (Goi B, viec B4)
+% Goi can: booktabs, tabularx, amsmath.
+% ============================================================
+\section{Workload}\label{sec:workload}
+
+Đề (mục 1, bước 7, trang 2) yêu cầu \emph{``Select a workload: Define representative workloads or benchmarks''} (chọn workload: định nghĩa các workload hoặc benchmark đại diện). Workload của nhóm gồm hai phần: \emph{khi nào} request đến (mục~\ref{sec:workload:den}) và \emph{mỗi request cần gì} (mục~\ref{sec:workload:loai}).
+
+\subsection{Cách request đến: client không chờ}\label{sec:workload:den}
+\paragraph{Mô hình chính: client gửi không chờ.} Request đến theo quá trình Poisson với tốc độ $\lambda$: các request đến độc lập nhau, khoảng cách giữa hai request liên tiếp có phân phối mũ với trung bình $1/\lambda$ (đúng là tham số \texttt{mean\_interarrivaltime} của khung mẫu, đề mục 2.3, trang 3). Client gửi xong thì gửi tiếp theo lịch của nó, \emph{không chờ} kết quả của request trước. Đây là phía client của giao tiếp non-blocking: đề (mục 4, trang 5) nói tác vụ giao tiếp và tính toán tiến triển cùng lúc mà không chờ đồng bộ, và (trang 7) bên gửi \emph{``proceeds with other eligible work''} (làm tiếp việc khác đủ điều kiện). Nhóm chọn Poisson vì nó là mô hình chuẩn cho nhiều người dùng độc lập, và vì nó cho phép đối chiếu với công thức hàng đợi ở mục~\ref{sec:verif}. Đây là \emph{giả định của nhóm} (G6, mục~\ref{sec:giadinh}); nhóm không có số đo thật để kiểm nó.
+
+\paragraph{Biến thể (tùy chọn): client chờ phản hồi rồi mới gửi tiếp.} Có $N$ client; mỗi client gửi một request, \emph{đợi} \texttt{RESPONSE} (hoặc \texttt{REJECT}), nghỉ một khoảng ngẫu nhiên trung bình $Z$ rồi gửi request tiếp theo. Nhiều bài đo thật làm theo kiểu này nên biến thể giúp so sánh với chúng (xem mục~\ref{sec:validation}). Không cần thêm sự kiện nào: Client LP chỉ lên lịch \texttt{REQUEST} kế tiếp tại thời điểm nhận phản hồi $+\,Z$. Khi hệ ổn định, áp luật Little (slide pe4, tr.~23) cho cả vòng đi của $N$ client: mỗi vòng gồm thời gian đáp ứng $E[r]$ và thời gian nghỉ $Z$, nên $N = X\,(E[r]+Z)$, tức $X = N/(E[r]+Z)$. Số request trong server không bao giờ vượt $N$. Do đó, nếu $N \le K$ thì không có \texttt{REJECT}, khác hẳn kiểu gửi không chờ. Biến thể này \emph{không nằm trong thiết kế chính}; chỉ dùng khi cần kiểm kết luận có phụ thuộc vào kiểu client hay không. Giá trị gợi ý (giả định của nhóm): $N \in \{10, 50, 200\}$, $Z = 0$ ms.
+
+\begin{table}[ht]
+\centering\small
+\caption{So sánh hai cách sinh request.}\label{tab:hohdong}
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+ & \textbf{Gửi không chờ (chính)} & \textbf{Chờ phản hồi (biến thể)} \\
+\midrule
+Client sau khi gửi & Gửi tiếp theo lịch, không chờ & Chờ phản hồi rồi mới gửi tiếp \\
+Điều khiển tải bằng & $\lambda$ & $N$ và $Z$ \\
+Tải vượt năng lực & Hàng chờ dài ra và $P_{\text{rej}}$ tăng, tới khi server đầy ($K$) & Tự giảm tải: server càng chậm thì client càng ít gửi request mới \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Các loại request}\label{sec:workload:loai}
+Mỗi request có ba thời gian: $s_1$, $d$, $s_2$ (ms; mỗi lần lấy ngẫu nhiên từ phân phối mũ có trung bình $E[s_1]$, $E[d]$, $E[s_2]$ ghi ở bảng~\ref{tab:loai}). Để so sánh công bằng giữa các loại, nhóm giữ \emph{nhu cầu nhân bằng nhau}, $E[s_1]+E[s_2] = 10$ ms, và chỉ đổi thời gian chờ $E[d]$, nghĩa là chỉ đổi $f_{\mathrm{IO}} = E[d]/(E[s_1]+E[d]+E[s_2])$. Như vậy cùng một $\lambda$ thì mọi loại đòi cùng một lượng nhân, và sự khác biệt giữa các kết quả là do cách xử lý chờ I/O.
+
+\begin{table}[ht]
+\centering\small
+\caption{Các loại request. Mọi giá trị là giả định của nhóm; ví dụ thật chỉ để hình dung.}\label{tab:loai}
+\begin{tabularx}{\textwidth}{@{}l r r r r Y@{}}
+\toprule
+\textbf{Loại} & $E[s_1]$ & $E[d]$ & $E[s_2]$ & $f_{\mathrm{IO}}$ & \textbf{Lý do, ví dụ hình dung} \\
+\midrule
+Nhiều CPU & 5 & 2,5 & 5 & 0,20 & Đa số thời gian là tính toán (mã hóa dữ liệu, dựng JSON); chờ I/O rất ngắn (ví dụ truy vấn bộ nhớ đệm) \\
+Trộn & 5 & 10 & 5 & 0,50 & Một nửa thời gian là chờ (ví dụ một truy vấn DB nhanh) \\
+Nhiều I/O & 5 & 90 & 5 & 0,90 & Chờ lâu hơn xử lý nhiều lần (ví dụ truy vấn DB chậm) \\
+Rất nhiều I/O & 5 & 990 & 5 & 0,99 & Gọi API ngoài chậm, khoảng 1 giây; đây là chỗ số luồng của KT có thể cạn \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Bốn loại này trùng với bốn mức của factor $f_{\mathrm{IO}}$ ở mục~\ref{sec:factor}, nên mục này và mục~\ref{sec:factor} dùng chung một bảng số. Workload chỉ có \emph{một loại request trong mỗi lần chạy}; việc trộn nhiều loại trong cùng một lần chạy không đưa vào bản này (G7, mục~\ref{sec:giadinh}). Số $E[s_1]$ và $E[s_2]$ bằng nhau là để $E[s_1]$ và $E[s_2]$ không trở thành factor phụ.
+
+\subsection{Phân phối thời gian}\label{sec:workload:phanphoi}
+Khoảng cách giữa các lần đến, $s_1$, $s_2$ và $d$ đều lấy từ phân phối mũ (exponential: ngẫu nhiên, đa số ngắn, thỉnh thoảng rất dài). Lý do: (i) có công thức cho các trường hợp đơn giản để kiểm (mục~\ref{sec:verif}); (ii) phân phối mũ có hệ số biến thiên bằng 1, một mức vừa phải, không phải mức thực đo của một hệ cụ thể nào. Đây là giả định của nhóm (G6). Mỗi nguồn ngẫu nhiên có bộ sinh số riêng với hạt giống riêng để lần chạy tái lập được (lõi \texttt{bkitevsim} không cung cấp bộ sinh số).

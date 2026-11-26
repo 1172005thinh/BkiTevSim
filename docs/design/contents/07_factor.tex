@@ -1,0 +1,92 @@
+% ============================================================
+% 07_factor.tex  --  Muc 7: Factor   (Goi B, viec B3)
+% Goi can: booktabs, tabularx, amsmath.
+% Cac bang so lieu so bo duoc sinh tu mo phong tham chieu doc lap (khong phai bkitevsim).
+% ============================================================
+\section{Factor nghiên cứu}\label{sec:factor}
+
+Đề (mục 1, bước 5, trang 2): \emph{``Identify study factors: Select the parameters to vary during testing''} (xác định factor nghiên cứu: chọn các tham số sẽ thay đổi khi thử nghiệm). Các tham số còn lại ở mục~\ref{sec:thamso} giữ cố định. Nhóm chốt hai factor bắt buộc (cơ chế, tỉ lệ chờ I/O) và một factor tùy chọn (mức tải).
+
+\subsection{Danh sách factor, mức, baseline, khoảng khảo sát}\label{sec:factor:bang}
+\begin{table}[ht]
+\centering\small
+\caption{Factor của nghiên cứu. Baseline là giá trị của factor đó khi các factor khác đang được thay đổi.}\label{tab:factor}
+\begin{tabularx}{\textwidth}{@{}p{3.4cm} p{2.1cm} l p{2.0cm} Y@{}}
+\toprule
+\textbf{Factor} & \textbf{Các mức} & \textbf{Baseline} & \textbf{Khoảng khảo sát} & \textbf{Lý do} \\
+\midrule
+F1. Cơ chế & EL, KT, VT & KT & ba cơ chế & Câu hỏi chính của đề tài. KT làm baseline vì là cách xử lý quen thuộc nhất (một luồng cho mỗi request, như thread pool của Tomcat); đây là chọn của nhóm \\
+F2. Tỉ lệ chờ I/O, $f_{\mathrm{IO}}$ & 0,2; 0,5; 0,9; 0,99 & 0,5 & 0,2 đến 0,99 & Ứng với $E[d] = 2{,}5;\ 10;\ 90;\ 990$ ms khi $E[s_1]+E[s_2]=10$ ms. Bốn mức đi từ nhiều CPU đến gọi API chậm cỡ 1 giây (mục~\ref{sec:workload:loai}). Mức 0,99 cần có vì chỉ ở đó số luồng $T$ của KT mới cạn trong khoảng tải khảo sát \\
+F3. Mức tải, $\rho_1 = \lambda\,(E[s_1]+E[s_2])$ (tùy chọn) & 0,5; 0,9; 1,5; 3,0 & 0,5 & 0,5 đến 3,0 & Tải so với tốc độ tối đa của \emph{một nhân}, $1/(E[s_1]+E[s_2]) = 0{,}1$ request/ms. Xem lý do bên dưới \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Vì sao đo tải theo một nhân.} Một cách đo tải hay gặp là so tải với tốc độ tối đa mà chính server đó phục vụ được. Nếu mỗi cơ chế lấy tốc độ tối đa của chính nó thì EL (1 nhân) và VT (4 nhân) luôn được thử ở cùng ``tỉ lệ'' và sự khác biệt giữa chúng bị giấu đi. Nhóm dùng một mốc chung, $1/(E[s_1]+E[s_2])$, nên cùng $\rho_1$ nghĩa là cùng $\lambda$. Khi đó:
+\begin{itemize}
+  \item $\rho_1 = 0{,}5$: cả ba cơ chế đều ổn định, tải nhẹ.
+  \item $\rho_1 = 0{,}9$: EL gần hết năng lực (một nhân bận $90\%$); KT, VT mới dùng khoảng $22\%$ năng lực bốn nhân.
+  \item $\rho_1 = 1{,}5$: vượt năng lực của EL (một nhân chỉ làm được $\rho_1 = 1$); KT và VT còn dư.
+  \item $\rho_1 = 3{,}0$: bằng $75\%$ năng lực bốn nhân ($\rho_1 = 4$ là trần). Với $f_{\mathrm{IO}} = 0{,}99$ thì $\rho_1 = 3{,}0$ cũng vượt trần thông lượng do số luồng của KT, $T/(E[s_1]+E[d]+E[s_2]) = 0{,}2$ request/ms (tức $\rho_1 = 2$).
+\end{itemize}
+Các mốc $1$, $2$, $4$ là các trần suy ra từ công thức ở mục~\ref{sec:verif:toida}; bốn mức tải được chọn để không rơi đúng lên các trần đó.
+
+\subsection{Metric dùng đo từng factor}\label{sec:factor:metric}
+\begin{table}[ht]
+\centering\small
+\caption{Metric chính dùng để thấy ảnh hưởng của từng factor (tên metric theo mục~\ref{sec:metric}).}\label{tab:factormetric}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\textbf{Factor} & \textbf{Metric chính và điều cần thấy} \\
+\midrule
+F1. Cơ chế & $X$, $E[r]$, $r_{95}$, $P_{\text{rej}}$: cơ chế nào phục vụ nhiều nhất, nhanh nhất; $U$ và $E[n_{q,\text{nhân}}]$, $E[n_{q,\text{luồng}}]$: hàng chờ nào dài ra \\
+F2. $f_{\mathrm{IO}}$ & $E[r]$ (tăng theo $E[d]$), $E[n]$ (số request đang chờ I/O tăng), $E[n_{q,\text{luồng}}]$ và $P_{\text{rej}}$ của KT (cạn luồng) \\
+F3. Mức tải & $X$ so với tải đưa vào (chỗ $X$ không tăng thêm nữa là điểm chạm trần), $P_{\text{rej}}$, $r_{95}$, $U$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Số cấu hình phải chạy}\label{sec:factor:dem}
+Đầy đủ: $3 \times 4 \times 4 = 48$ cấu hình. Chỉ hai factor bắt buộc, tải ở baseline: $3 \times 4 = 12$ cấu hình. Mỗi cấu hình cần nhiều lần lặp với hạt giống khác nhau để tính khoảng tin cậy; với 30 lần lặp (giả định, sẽ chốt ở bước thiết kế thí nghiệm) là $48 \times 30 = 1\,440$ lần chạy.
+
+\subsection{Xem trước hành vi (tính sơ bộ)}\label{sec:factor:xem}
+Để mỗi mức có lý do, nhóm chạy thử một mô phỏng tham chiếu \emph{độc lập} với \texttt{bkitevsim} (mục~\ref{sec:verif}), 10 lần lặp mỗi cấu hình. Đây \textbf{không phải kết quả của nghiên cứu}; chỉ để thấy các mức đủ phân biệt được cơ chế.
+
+\begin{table}[ht]
+\centering\small
+\caption{Xem trước (mô phỏng tham chiếu). $X$ (request/ms), $E[r]$ (ms), $P_{\text{rej}}$. Tham số theo bảng~\ref{tab:hang}.}\label{tab:xemtruoc}
+\begin{tabular}{@{}r r | r r r | r r r | r r r@{}}
+\toprule
+ & & \multicolumn{3}{c|}{EL} & \multicolumn{3}{c|}{KT} & \multicolumn{3}{c}{VT} \\
+$f_{\mathrm{IO}}$ & $\rho_1$ & $X$ & $E[r]$ & $P_{\text{rej}}$ & $X$ & $E[r]$ & $P_{\text{rej}}$ & $X$ & $E[r]$ & $P_{\text{rej}}$ \\
+\midrule
+0{,}50 & 0{,}9 & 0{,}090 & 108 & 0{,}00 & 0{,}090 & 20 & 0{,}00 & 0{,}090 & 20 & 0{,}00 \\
+0{,}50 & 1{,}5 & 0{,}100 & 9\,982 & 0{,}33 & 0{,}150 & 20 & 0{,}00 & 0{,}150 & 20 & 0{,}00 \\
+0{,}99 & 1{,}5 & 0{,}100 & 9\,978 & 0{,}33 & 0{,}150 & 998 & 0{,}00 & 0{,}150 & 999 & 0{,}00 \\
+0{,}99 & 3{,}0 & 0{,}100 & 9\,995 & 0{,}67 & 0{,}200 & 4\,991 & 0{,}33 & 0{,}300 & 1\,004 & 0{,}00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Ba nhận xét, đều là điều mà mô hình \emph{buộc phải cho ra} chứ chưa phải phát hiện:
+\begin{enumerate}
+  \item EL thông lượng tối đa $0{,}1$ request/ms vì có một nhân. Khi quá tải, $E[r]$ của EL gần $K/X = 10\,000$ ms; con số này do $K$ quyết định chứ không đo tốc độ của EL, nên khi báo cáo cần nói rõ và dùng thêm $P_{\text{rej}}$.
+  \item KT và VT cho kết quả \emph{giống nhau} (chênh trong sai số lấy mẫu) ở mọi cấu hình mà số luồng $T$ chưa cạn. Trong mô hình này không có chi phí đổi luồng hay pin (mục~\ref{sec:giadinh}, G11), nên KT khác VT chỉ khi $T$ cạn. Hàng cuối của bảng là chỗ duy nhất hai cơ chế tách ra.
+  \item Hệ quả: muốn thấy KT và VT khác nhau rõ hơn thì phải thêm chi phí riêng cho từng cơ chế hoặc hạ $T$ (mục~\ref{sec:factor:nhay}). Nhóm giữ mô hình như hiện tại; khác biệt giữa mô hình và hệ thống thật ở điểm này được bàn ở mục~13.
+\end{enumerate}
+
+\subsection{Độ nhạy với số luồng \texorpdfstring{$T$}{T}}\label{sec:factor:nhay}
+$T=200$ lấy từ mặc định Tomcat (bảng~\ref{tab:macdinh}), nhưng quyết định luôn việc KT có cạn luồng hay không. Bảng~\ref{tab:nhayT} chạy KT ở $f_{\mathrm{IO}}=0{,}99$, $\rho_1 = 3{,}0$ với ba giá trị $T$. Thông lượng đo được khớp trần $T/(E[s_1]+E[d]+E[s_2])$ (cột 3), như mục~\ref{sec:verif:toida} dự đoán.
+
+\begin{table}[ht]
+\centering\small
+\caption{KT, $f_{\mathrm{IO}}=0{,}99$, $\rho_1=3{,}0$ (mô phỏng tham chiếu, 10 lần lặp).}\label{tab:nhayT}
+\begin{tabular}{@{}r r r r r@{}}
+\toprule
+$T$ & $X$ đo (request/ms) & $T/(E[s_1]+E[d]+E[s_2])$ & $E[r]$ (ms) & $P_{\text{rej}}$ \\
+\midrule
+50 & 0{,}050 & 0{,}050 & 20\,037 & 0{,}83 \\
+100 & 0{,}100 & 0{,}100 & 10\,002 & 0{,}67 \\
+200 & 0{,}200 & 0{,}200 & 4\,991 & 0{,}33 \\
+\bottomrule
+\end{tabular}
+\end{table}

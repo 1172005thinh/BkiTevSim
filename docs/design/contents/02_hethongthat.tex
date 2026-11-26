@@ -1,0 +1,71 @@
+\section{Hệ thống thật: ba cách xử lý request bất đồng bộ}
+\label{sec:hethongthat}
+
+Mục này mô tả hệ thống thật mà nhóm mô phỏng lại, tức vai trò thứ nhất trong ba vai trò nêu ở Mở đầu; mô hình được mô tả riêng ở mục 3. Mục này chỉ nêu những hành vi mà mô hình cần dùng: một request được xử lý thế nào, và lúc request chờ I/O thì cái gì bị giữ lại. Mọi mô tả đều lấy từ tài liệu chính thức của từng runtime.
+
+\subsection{Vì sao server cần xử lý bất đồng bộ}
+
+Một request của server web thường gồm ba phần: xử lý một đoạn (đọc request, chuẩn bị câu truy vấn), chờ I/O (đợi database hoặc dịch vụ khác trả lời), rồi xử lý tiếp (tạo kết quả trả về). Ứng dụng server thường có rất nhiều request chạy cùng lúc, và phần lớn thời gian của chúng là để chờ~\cite{jep444}. Nếu một luồng đứng chờ I/O thì trong lúc đó nó không xử lý được request của client khác~\cite{nodejs_dontblock}.
+
+Luật Little cho thấy vì sao điều này quan trọng: $E[n] = \lambda E[r]$, tức số request trung bình đang có trong hệ thống bằng tốc độ đến nhân thời gian đáp ứng trung bình (slide pe4, tr.~23). JEP 444 dùng đúng luật này trong một ví dụ: ứng dụng có thời gian đáp ứng trung bình 50~ms và thông lượng 200 request/giây thì đang xử lý cùng lúc 10 request ($200 \times 0{,}05 = 10$); muốn đạt 2000 request/giây thì phải xử lý cùng lúc 100 request. Nếu mỗi request giữ một luồng suốt thời gian xử lý thì số luồng phải tăng theo thông lượng~\cite{jep444}.
+
+Có ba cách để server không bị đứng khi request chờ I/O: event loop, multi kernel thread và multi virtual thread. Ba tiểu mục sau mô tả từng cách, tập trung vào một câu hỏi: lúc request chờ I/O thì cái gì bị giữ.
+
+\subsection{Event loop}
+\label{sec:hethongthat_el}
+
+Event loop dùng một luồng duy nhất để chạy code xử lý request. Tài liệu Node.js giải thích: ``The event loop is what allows Node.js to perform non-blocking I/O operations --- despite the fact that a single JavaScript thread is used by default --- by offloading operations to the system kernel whenever possible'' (event loop giúp Node.js làm I/O non-blocking dù mặc định chỉ có một luồng JavaScript, bằng cách giao thao tác cho nhân hệ điều hành khi có thể)~\cite{nodejs_eventloop}. Khi I/O xong, hệ điều hành báo lại, và callback tương ứng được đưa vào hàng đợi, tới lượt mới được chạy. Như vậy phần xử lý lần 2 của request phải đợi luồng event loop rảnh.
+
+Bên dưới Node.js là thư viện libuv~\cite{libuv_design}. I/O mạng chạy ngay trên luồng event loop, còn I/O file được giao cho một thread pool (nhóm luồng phụ), mặc định có 4 luồng~\cite{nodejs_cli}. Bài này xét I/O là gọi database hoặc dịch vụ khác qua mạng, nên thread pool này không tham gia.
+
+Điểm yếu của cách này là mọi request chia nhau một luồng. Nếu một callback chạy lâu thì luồng event loop bị chặn~\cite{nodejs_dontblock}, và các request khác phải chờ. Python asyncio, thư viện mà Listing 1 của đề dùng, cũng theo cách này: event loop là phần lõi, lo chạy các tác vụ, callback và I/O mạng~\cite{python_eventloop}.
+
+\subsection{Multi kernel thread}
+\label{sec:hethongthat_kt}
+
+Cách này giao cho mỗi request một luồng của hệ điều hành, giữ từ lúc bắt đầu tới lúc trả kết quả (kiểu thread-per-request: mỗi request một luồng). Ví dụ là web server Tomcat, dùng một thread pool để xử lý request. Tài liệu Tomcat mô tả tham số \texttt{maxThreads}: ``The maximum number of request processing threads to be created by this Connector, which therefore determines the maximum number of simultaneous requests that can be handled. If not specified, this attribute is set to 200'' (số luồng xử lý request tối đa, cũng là số request tối đa được xử lý cùng lúc; nếu không đặt thì bằng 200)~\cite{tomcat_http}. Khi mọi luồng đều bận, kết nối mới phải xếp hàng chờ, trong giới hạn của hai tham số \texttt{maxConnections} và \texttt{acceptCount} của cùng tài liệu.
+
+Code chạy trên luồng này gọi I/O theo kiểu chặn: luồng đứng chờ tới khi có kết quả, và trong lúc đó không xử lý được request khác~\cite{nodejs_dontblock}. Số luồng không thể tăng tùy ý, vì luồng hệ điều hành tốn tài nguyên~\cite{jep444}. Trong lúc một luồng bị chặn vì chờ I/O, hệ điều hành chuyển luồng đó sang trạng thái chờ và giao nhân CPU cho một luồng khác đang sẵn sàng chạy~\cite[mục 2.5.1, tr.~35]{kaeten2026}.
+
+Với Python, trước đây các luồng không chạy code song song được, vì khóa GIL của CPython chỉ cho một luồng chạy code Python tại một thời điểm~\cite{pep703}. Python 3.13 cho phép tắt GIL ở chế độ thử nghiệm~\cite{python_whatsnew313}, nên server Python dùng nhiều luồng cũng có thể chạy theo cách này.
+
+\subsection{Multi virtual thread}
+\label{sec:hethongthat_vt}
+
+Phần này dựa trên JEP 444~\cite{jep444}, tài liệu đưa virtual thread (luồng ảo) vào Java 21. Mỗi request vẫn có một luồng riêng như kiểu thread-per-request, nhưng đó là luồng ảo do Java quản lý, rất rẻ nên tạo bao nhiêu cũng được. Luồng ảo chạy nhờ trên một số ít luồng thật: ``The platform thread to which the scheduler assigns a virtual thread is called the virtual thread's carrier'' (luồng thật mà bộ lập lịch gắn cho một luồng ảo gọi là carrier của luồng ảo đó). Số carrier mặc định bằng số nhân CPU có sẵn.
+
+Khi chờ I/O, luồng ảo rời khỏi carrier, và carrier được trả lại để chạy luồng ảo khác. Khi I/O xong, luồng ảo được đưa lại cho bộ lập lịch rồi gắn lên một carrier để chạy tiếp. Như vậy phần xử lý lần 2 phải chờ có carrier rảnh. JEP 444 cũng nói rõ luồng ảo dùng để tăng thông lượng chứ không làm từng request nhanh hơn, và giúp nhiều nhất khi số tác vụ chạy đồng thời rất lớn (trên vài nghìn) và công việc không nặng về CPU.
+
+Ngoài đời có trường hợp luồng ảo không rời được carrier, gọi là bị pin. JEP 444 nêu hai trường hợp: ``When it executes code inside a synchronized block or method, or When it executes a native method or a foreign function'' (khi nó chạy code bên trong một khối hoặc hàm \texttt{synchronized}, hoặc khi chạy một hàm native hay hàm ngoại). Khi bị pin mà chờ I/O thì carrier và luồng hệ điều hành bên dưới bị chặn suốt thời gian chờ. Từ Java 24, JEP 491 đã bỏ được gần như mọi trường hợp bị pin~\cite{jep491}. Bài này giả định hệ thống dùng Java 24 trở lên nên mô hình không xét pin (xem mục 12).
+
+\subsection{Tóm tắt ba cơ chế}
+
+Bảng~\ref{tab:hethongthat_tomtat} gom lại các điểm trên. Đây là cơ sở để dựng luật của ba cơ chế trong mô hình (mục 3). Những chi tiết của hệ thống thật mà mô hình bỏ qua được liệt kê ở mục 13.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\caption{Hành vi của ba cơ chế khi request chờ I/O}
+\label{tab:hethongthat_tomtat}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}p{2.3cm}|}
+\hline
+\textbf{Cơ chế} & \textbf{Luồng chạy code} & \textbf{Lúc chờ I/O giữ gì} & \textbf{Khi I/O xong} & \textbf{Nguồn} \\
+\hline
+Event loop (Node.js, Python asyncio) & Một luồng cho mọi request & Không giữ luồng nào & Callback vào hàng đợi, chờ luồng event loop rảnh & \cite{nodejs_eventloop,libuv_design,python_eventloop} \\
+\hline
+Multi kernel thread (ví dụ Tomcat) & Mỗi request một luồng hệ điều hành, tối đa \texttt{maxThreads} (mặc định 200) & Giữ luồng hệ điều hành & Chính luồng đó chạy tiếp & \cite{tomcat_http,jep444} \\
+\hline
+Multi virtual thread (Java 21 trở lên) & Mỗi request một luồng ảo, chạy nhờ trên các carrier; số carrier mặc định bằng số nhân CPU & Giữ luồng ảo nhưng nhả carrier & Luồng ảo chờ một carrier rảnh để chạy tiếp & \cite{jep444,jep491} \\
+\hline
+\end{tabularx}
+\end{table}
+
+% === ĐỀ NGHỊ SỬA TRANG CHUNG (xử lý ở GĐ3) ===
+% - Thêm giả định vào mục 12: I/O trong bài là I/O mạng (gọi database, dịch vụ khác),
+%   nên thread pool của libuv (chỉ dùng cho I/O file, DNS, một số hàm mã hóa) không tham gia.
+% - "Lúc luồng KT chờ I/O, nhân CPU được dùng cho luồng khác" (luật ② trong trang chung) nay có nguồn
+%   (luận văn Kaeten & Lignitz, mục 2.5.1, tr.35), mục 12 không cần ghi là giả định nữa.
+% - Đề nghị thống nhất \label cho các mục để tham chiếu chéo: sec:muctieu, sec:hethongthat,
+%   sec:mohinh, sec:dichvu, sec:metric, sec:thamso, sec:factor, sec:kythuat, sec:workload,
+%   sec:verification, sec:validation, sec:giadinh, sec:sosanh.

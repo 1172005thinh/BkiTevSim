@@ -1,0 +1,107 @@
+% ============================================================
+% 06_thamso.tex  --  Muc 6: Tham so   (Goi B, viec B2)
+% Goi can: booktabs, tabularx, amsmath.  Khoa tham khao: tomcat_http, jep444 (refs_A.bib)
+% ============================================================
+\section{Tham số hệ thống và tham số workload}\label{sec:thamso}
+
+Mục này liệt kê mọi tham số của mô hình (đề, mục 1, bước 4, trang 2: \emph{``List parameters: Identify the system and workload parameters''}, tạm dịch: liệt kê các tham số: xác định tham số của hệ thống và của workload). Đơn vị thời gian là ms.
+
+\subsection{Cách phân loại}\label{sec:thamso:loai}
+Nhóm phân ba loại, theo vai trò trong một lần chạy mô phỏng:
+\begin{itemize}
+  \item \textbf{Hằng số}: giá trị cố định trong \emph{mọi} thí nghiệm của nghiên cứu này.
+  \item \textbf{Tham số truyền vào}: đặt trước mỗi lần chạy, có thể khác nhau giữa các lần chạy (chính là các factor ở mục~\ref{sec:factor}, cùng vài tham số điều khiển lần chạy).
+  \item \textbf{Biến trạng thái}: tự thay đổi theo thời gian mô phỏng trong lúc chạy; không ai đặt trước.
+\end{itemize}
+
+Slide PE2 (tr.~25) chia tham số theo cách khác: tham số hệ thống (ít thay đổi giữa các bản cài đặt) và tham số workload (thay đổi theo nơi sử dụng). Theo cách chia đó, tham số hệ thống của bài là $c$, $T$, $K$, cơ chế xử lý và thứ tự phục vụ; tham số workload là $\lambda$, $E[s_1]$, $E[s_2]$, $E[d]$ (đặt qua $f_{\mathrm{IO}}$) và dạng phân phối. Hạt giống, thời gian chạy và đoạn bỏ đầu chỉ điều khiển lần chạy mô phỏng, không thuộc nhóm nào. Tham số cũng không nhất thiết là con số: slide PE2 lấy ví dụ tham số hệ thống là hệ điều hành (tr.~26) và factor môi trường truyền với các mức cáp đồng, cáp quang, không dây (tr.~29). Ở bài này, cơ chế, dạng phân phối và thứ tự phục vụ là các tham số như vậy.
+\subsection{Nguồn ký hiệu}\label{sec:thamso:kyhieu}
+Ký hiệu theo slide \texttt{pe4} của môn học: $c$ (số server, ở đây là số nhân), $s$ (thời gian phục vụ), $r$ (thời gian đáp ứng), $w$ (thời gian chờ), $n$ và $n_q$ (số request trong server, số request chờ). Ký hiệu slide không có là của nhóm: $d$, $f_{\mathrm{IO}}$, $T$, $X$, $P_{\mathrm{rej}}$. Quy ước: $s_1$, $s_2$, $d$ là thời gian \emph{của một request cụ thể} (ngẫu nhiên); $E[s_1]$, $E[s_2]$, $E[d]$ là giá trị \emph{trung bình} của chúng, và là thứ được đặt làm tham số. Với $K$: slide gọi sức chứa là $B$, đề dùng $K$ (mục 2.1); nghĩa giống nhau, bài dùng $K$ như đề.
+
+\subsection{Hằng số}\label{sec:thamso:hang}
+\begin{table}[H]
+\centering\small
+\caption{Hằng số của mô hình. ``GĐ'' là giả định của nhóm (mục~\ref{sec:giadinh}); nguồn Tomcat xem bảng~\ref{tab:macdinh}.}\label{tab:hang}
+\begin{tabularx}{\textwidth}{|l|Y|l|l|Y|}
+\hline
+\textbf{Ký hiệu} & \textbf{Ý nghĩa} & \textbf{Đơn vị} & \textbf{Giá trị} & \textbf{Nguồn / lý do} \\
+\hline
+$c$ & Số nhân; với VT là số carrier. EL luôn có $c=1$ & nhân & 4 (EL: 1) & GĐ (G12): một server nhỏ. Mặc định của runtime lấy theo số nhân CPU của máy (bảng~\ref{tab:macdinh}); số 4 là chọn của nhóm \\
+\hline
+$T$ & Số luồng hệ điều hành của KT & luồng & 200 & Tomcat: \texttt{maxThreads} mặc định là 200~\cite{tomcat_http} \\
+\hline
+$K$ & Số request tối đa trong server, tính cả đang chạy, chờ nhân, chờ luồng, chờ I/O & request & 1000 & GĐ (G12). Lớn hơn số request đồng thời lớn nhất của VT ở mức tải cao nhất (khoảng $\lambda\,E[d] \approx 300$, mục~\ref{sec:factor}). Không lấy theo Tomcat vì \texttt{maxConnections} mặc định (8192) quá lớn so với quy mô mô phỏng \\
+\hline
+$E[s_1]$, $E[s_2]$ & Thời gian xử lý lần 1, lần 2: giá trị trung bình & ms & 5 và 5 & GĐ (G12). Hai lần bằng nhau để nhu cầu nhân $E[s_1]+E[s_2] = 10$ ms không đổi khi đổi $E[d]$ \\
+\hline
+Phân phối & Dạng phân phối của khoảng cách đến, $s_1$, $s_2$, $d$ & -- & mũ (exponential) & GĐ (G6). Cho phép đối chiếu với công thức (mục~\ref{sec:verif}); không có nguồn đo thật \\
+\hline
+Thứ tự phục vụ & Thứ tự ở hàng chờ nhân và hàng chờ luồng & -- & FIFO & GĐ (G3) \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Tham số truyền vào}\label{sec:thamso:truyenvao}
+\begin{table}[H]
+\centering\small
+\caption{Tham số truyền vào (đặt trước mỗi lần chạy).}\label{tab:truyenvao}
+\begin{tabularx}{\textwidth}{|l|Y|l|l|Y|}
+\hline
+\textbf{Ký hiệu} & \textbf{Ý nghĩa} & \textbf{Đơn vị} & \textbf{Giá trị} & \textbf{Nguồn / lý do} \\
+\hline
+Cơ chế & Cách xử lý lúc chờ I/O & -- & EL, KT, VT & Factor bắt buộc (mục~\ref{sec:factor}) \\
+\hline
+$E[d]$ & Thời gian chờ I/O trung bình; đặt qua $f_{\mathrm{IO}}$: $E[d] = \frac{f_{\mathrm{IO}}}{1-f_{\mathrm{IO}}}\,(E[s_1]+\allowbreak E[s_2])$ & ms & 2,5; 10; 90; 990 & Suy ra từ $f_{\mathrm{IO}} \in \{0{,}2;\allowbreak\,0{,}5;\allowbreak\,0{,}9;\allowbreak\,0{,}99\}$ (mục~\ref{sec:factor}) \\
+\hline
+$\lambda$ & Tốc độ đến; \texttt{mean\_inter\-arrival\-time} $=1/\lambda$ (đề, mục 2.3, trang 3); đặt qua $\rho_1 = \lambda\,(E[s_1]+\allowbreak E[s_2])$ & request/ms & 0,05; 0,09; 0,15; 0,30 & Suy ra từ $\rho_1 \in \{0{,}5;\allowbreak\,0{,}9;\allowbreak\,1{,}5;\allowbreak\,3{,}0\}$ (mục~\ref{sec:factor}) \\
+\hline
+\texttt{seed} & Hạt giống của bộ sinh số ngẫu nhiên; mỗi nguồn ngẫu nhiên (đến, $s_1$, $s_2$, $d$) một bộ riêng & -- & khác nhau mỗi lần lặp & Lõi \texttt{bkitevsim} không có bộ sinh số, nhóm tự thêm (mục~\ref{sec:giadinh}, G8) \\
+\hline
+\texttt{end\_time}, \texttt{warm-up} & Thời gian mô phỏng và đoạn đầu bỏ đi khi đo & ms & $8\times10^5$ và $8\times10^4$ & GĐ (G14), \emph{tạm}: đủ cho mô phỏng tham chiếu ở mục~\ref{sec:verif}; chốt lại ở Phase 2. Xem thêm G17 về giới hạn của \texttt{LadderQueue} \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Biến trạng thái}\label{sec:thamso:bien}
+\begin{table}[H]
+\centering\small
+\caption{Biến trạng thái của Server LP và IO LP (định nghĩa ở mục~\ref{sec:mohinh:state}).}\label{tab:bien}
+\begin{tabularx}{\textwidth}{|l|Y|l|l|}
+\hline
+\textbf{Ký hiệu} & \textbf{Ý nghĩa} & \textbf{Đơn vị} & \textbf{Khoảng giá trị} \\
+\hline
+$n$ & Số request đang ở trong server & request & 0 đến $K$ \\
+\hline
+$b$ & Số nhân đang bận & nhân & 0 đến $c$ \\
+\hline
+$u$ & Số luồng đang bị giữ (chỉ KT) & luồng & 0 đến $T$ \\
+\hline
+$n_{q,\text{nhân}}$, $n_{q,\text{luồng}}$ & Độ dài hàng chờ nhân, hàng chờ luồng & request & $\ge 0$ \\
+\hline
+$n_{\text{io}}$ & Số request đang chờ I/O & request & $\ge 0$ \\
+\hline
+\end{tabularx}
+\end{table}
+
+Ba tham số $c$, $T$, $K$ là tham số cố định của hệ thống nên giữ nguyên ở mọi mức của các factor. Ảnh hưởng của việc chọn $T$ và $c$ lên kết luận được nêu ở mục~\ref{sec:factor:nhay}.
+
+\subsection{Giá trị mặc định của runtime thật}\label{sec:thamso:macdinh}
+Bảng~\ref{tab:macdinh} ghi các giá trị mặc định lấy từ tài liệu chính thức. Đây là \emph{tham chiếu để chọn giá trị cho mô hình}, không phải đầu vào của mô hình.
+
+\begin{table}[H]
+\centering\small
+\caption{Giá trị mặc định của runtime thật.}\label{tab:macdinh}
+\begin{tabularx}{\textwidth}{|l|l|l|Y|}
+\hline
+\textbf{Hệ thống thật} & \textbf{Thiết lập} & \textbf{Mặc định} & \textbf{Dùng cho} \\
+\hline
+Tomcat 10.1 (cổng HTTP) & \texttt{maxThreads} & 200 & $T = 200$~\cite{tomcat_http} \\
+\hline
+Tomcat 10.1 & \texttt{acceptCount} & 100 & Không đưa vào mô hình (hàng chờ của hệ điều hành nằm ngoài ranh giới) \\
+\hline
+Tomcat 10.1 & \texttt{maxConnections} & 8192 & Không dùng; $K$ do nhóm chọn \\
+\hline
+Java, bộ lập lịch luồng ảo & số carrier & số processor có sẵn & $c$ của VT~\cite{jep444} \\
+\hline
+\end{tabularx}
+\end{table}

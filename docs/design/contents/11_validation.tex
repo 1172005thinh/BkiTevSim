@@ -1,0 +1,174 @@
+\section{Validation}
+\label{sec:validation}
+
+Đề bài tách hai việc kiểm tra mô hình. Verification trả lời câu ``Are we building the system right?'' (có đang xây hệ thống đúng cách không), còn validation trả lời câu ``Are we building the right system?'' (có đang xây đúng hệ thống cần xây không) (đề, mục 5.1, tr.~9). Mục 10 lo verification: mô phỏng có chạy đúng như thiết kế không. Mục này lo validation: mô hình có giống hệ thống thật ở mục 2 không.
+
+Slide pe7 gọi validation là việc kiểm tra các giả định có đại diện được cho hệ thống thật hay không, và giao việc này cho người dựng mô hình (tr.~5). Slide pe3 nêu lý do phải làm: ``Until validated, all evaluation results are suspect'' (khi chưa được validate thì mọi kết quả đánh giá đều đáng ngờ) (tr.~6). Ở Phase 1, nhóm đối chiếu giả định và tham số của mô hình với tài liệu và số đo đã công bố, rồi lập sẵn các kịch bản so sánh. Ở Phase 2, nhóm chạy mô hình theo các kịch bản đó và so kết quả; đây là phần ``Validation and evaluation'' (validation và đánh giá) mà bài nộp Phase 2 phải có (đề, mục 6.2, tr.~9).
+
+\subsection{Khung validation}
+\label{sec:val_khung}
+
+Slide pe7 chia validation thành ba khía cạnh: giả định; giá trị và phân phối của tham số đầu vào; giá trị đầu ra và kết luận. Mỗi khía cạnh được so với ba nguồn: hiểu biết của chuyên gia, số đo trên hệ thống thật, và kết quả lý thuyết (slide pe7, tr.~16--17). Slide cũng lưu ý cách validate phụ thuộc vào từng mô hình, không dùng chung cho mọi mô hình như các kỹ thuật verification (tr.~15). Bảng~\ref{tab:val_khung} ghi cách nhóm áp khung này vào bài.
+
+Nhóm không có chuyên gia về các runtime để hỏi, nên dùng tài liệu chính thức do chính người làm ra runtime viết (mục 2) thay cho hiểu biết của chuyên gia. Đây là lựa chọn của nhóm.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\caption{Ba khía cạnh validation và nguồn dùng để so}
+\label{tab:val_khung}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{2.6cm}|}
+\hline
+\textbf{Khía cạnh} & \textbf{So với nguồn nào} & \textbf{Ở đâu} & \textbf{Khi nào} \\
+\hline
+Giả định & Tài liệu chính thức của runtime; số đo thật & Mục~\ref{sec:val_giadinh} & Phase 1 \\
+\hline
+Giá trị và phân phối của tham số đầu vào & Cấu hình mặc định của runtime; số đo thật & Mục~\ref{sec:val_thamso} & Phase 1 (khoảng giá trị), Phase 2 (khi chạy) \\
+\hline
+Giá trị đầu ra và kết luận & Số đo thật; kết quả lý thuyết & Mục~\ref{sec:val_kichban} & Phase 2 \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Nguồn số đo hệ thống thật}
+\label{sec:val_nguon}
+
+Nguồn chính là luận văn thạc sĩ của Kaeten và Lignitz ở Hochschule Bremerhaven (Đức), nộp tháng 7/2026~\cite{kaeten2026}. Từ đây gọi tắt là luận văn; số trong ngoặc là mục, bảng hoặc trang của luận văn. Luận văn đo bốn runtime: Node.js, Java với platform thread (luồng hệ điều hành), Java với virtual thread, và Go. Ba runtime đầu ứng với ba cơ chế của bài: event loop, multi kernel thread, multi virtual thread. Go có cách chạy riêng, không thuộc ba cơ chế nhóm xét, nên không dùng. Nhóm dùng hai bài đo của luận văn:
+\begin{itemize}
+  \item \textbf{Bài đo mạng} (mục 3.1, 3.4.4, 4.2, 4.6). Server chạy trên máy 16 nhân. Mỗi request chờ cố định 10~ms, đại diện cho một lần gọi xuống hệ thống phía sau, rồi trả về 128 byte. Node.js chạy một luồng; hai cấu hình Java chạy 16 luồng xử lý (worker thread). Phiên bản là Node.js 20.19.2 và OpenJDK 25.0.2. Tải được tạo từ một máy khác bằng oha, một công cụ tạo tải HTTP: nó mở nhiều kết nối tới server, gửi request liên tục và đo thông lượng, thời gian đáp ứng. Trong bài đo, oha đóng vai client. Mỗi lần chạy 60 giây, chia hai nhóm. Nhóm 1 giữ cố định số kết nối ở 100, 500, 2500 và 10000, client gửi liên tục. Nhóm 2 giữ 10000 kết nối nhưng đặt tốc độ gửi bằng 50\%, 80\%, 100\% và 110\% tốc độ tối đa của từng runtime, tức tốc độ cao nhất mà server đó trả lời được khi client gửi liên tục.
+  \item \textbf{Bài đo hỗn hợp} (mục 3.4.3). Mỗi tác vụ lặp lại nhiều lần một chu kỳ: tính toán một đoạn, rồi đọc một khối dữ liệu từ ổ đĩa. Số tác vụ chạy cùng lúc từ 100 tới 10000.
+\end{itemize}
+
+Bảng~\ref{tab:val_anhxa} đối chiếu bài đo mạng với mô hình.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\caption{Bài đo mạng của luận văn và phần tương ứng trong mô hình}
+\label{tab:val_anhxa}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}X|}
+\hline
+\textbf{Trong bài đo mạng} & \textbf{Trong mô hình} \\
+\hline
+Node.js, một luồng & EL, $c = 1$ \\
+\hline
+Java platform thread & KT \\
+\hline
+Java virtual thread trên OpenJDK 25 & VT; bản này đã có JEP 491 nên khớp giả định không xét pin (mục 2) \\
+\hline
+Máy 16 nhân, 16 luồng xử lý & Số nhân $c$ của KT và VT \\
+\hline
+Chờ cố định 10~ms mỗi request & Thời gian chờ I/O $d$ \\
+\hline
+Phần việc còn lại của request: nhận và đọc request, gửi 128 byte & Xử lý lần 1 và lần 2 ($s_1$, $s_2$) \\
+\hline
+Tốc độ gửi theo phần trăm tốc độ tối đa (nhóm 2) & Factor mức tải $\lambda$, tính theo tỉ lệ so với tốc độ tối đa của server (mục 7) \\
+\hline
+\end{tabularx}
+\end{table}
+
+Khi so cần nhớ hai điểm. Thứ nhất, với oha, trên mỗi kết nối client chỉ gửi request mới khi request trước đã được trả lời (tr.~46). Trong mô hình, client gửi theo tốc độ $\lambda$ mà không chờ (mục 3). Luận văn bật chức năng hiệu chỉnh độ trễ của oha để thời gian đáp ứng đo được giống như khi request đến theo tốc độ định sẵn (tr.~65). Nhóm 2 có đặt tốc độ gửi nên gần với mô hình hơn. Vì vậy nhóm dùng nhóm 2 để so thời gian đáp ứng, còn nhóm 1 chỉ dùng để so thông lượng. Thứ hai, luận văn báo phân vị 99 của thời gian đáp ứng (99\% request có thời gian đáp ứng nhỏ hơn giá trị này), còn bài dùng $r_{95}$ (mục 5). Cả hai đều đo phần đuôi của $r$ nên so được chiều hướng.
+
+Nguồn phụ là bài viết của Choubey trên HackerNoon~\cite{choubey2025}. Bài đo một dịch vụ rút gọn link đọc dữ liệu từ PostgreSQL, với 100 kết nối. Node.js chạy cluster gồm 4 tiến trình, đạt khoảng 25,1 nghìn request/giây, thời gian đáp ứng trung bình 3,98~ms. Spring Boot (framework web của Java) dùng virtual thread đạt khoảng 11,3 nghìn request/giây, trung bình 8,81~ms. Tác giả cho rằng Spring Boot chậm vì đây là framework nặng hơn nhiều so với Express, framework web mà bài dùng cho Node.js. Nhóm không dùng bài này làm kịch bản, vì ba lý do: Node.js chạy 4 event loop chứ không phải một; khác biệt chủ yếu đến từ framework, trong khi mô hình cho ba cơ chế cùng $s_1$, $s_2$; bài không nêu cấu hình máy. Bài vẫn có ích ở hai điểm:
+\begin{itemize}
+  \item Khác biệt do framework có thể lớn hơn khác biệt do cơ chế. Đây là một lý do để chỉ so chiều hướng (mục~\ref{sec:val_ketluan}).
+  \item Số liệu của bài thỏa luật Little $E[n] = \lambda E[r]$ (slide pe4, tr.~23). Với 100 kết nối, mỗi kết nối luôn có một request đang chạy, nên $E[n] \approx 100$ và $X \approx 100 / E[r]$. Ta có $100 / 3{,}98~\text{ms} \approx 25{,}1$ nghìn và $100 / 8{,}81~\text{ms} \approx 11{,}35$ nghìn request/giây, khớp với số đo (25\,103 và 11\,346). Đây là cách dùng kết quả lý thuyết để kiểm tra một bộ số đo trước khi đem so với mô hình.
+\end{itemize}
+
+\subsection{Đối chiếu giả định}
+\label{sec:val_giadinh}
+
+Bảng~\ref{tab:val_giadinh} so từng giả định chính của mô hình (mục 3 và mục 12) với tài liệu của runtime và với luận văn.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\caption{Đối chiếu giả định của mô hình với hệ thống thật. Tài liệu runtime xem mục 2; trang ghi trong ngoặc là của luận văn~\cite{kaeten2026}}
+\label{tab:val_giadinh}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{4.6cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}p{3.4cm}|}
+\hline
+\textbf{Giả định của mô hình} & \textbf{Hệ thống thật} & \textbf{Kết luận} \\
+\hline
+EL: một luồng chạy code của mọi request; lúc chờ I/O không giữ gì (luật ở mục 3.5) & Node.js chạy code JavaScript trên một luồng; I/O mạng do luồng event loop theo dõi, không dùng thread pool (mục 2.2; tr.~37) & Khớp \\
+\hline
+KT: mỗi request giữ một luồng từ đầu tới cuối; tối đa $T$ request được xử lý cùng lúc (luật ở mục 3.5) & Tomcat giới hạn số request xử lý cùng lúc bằng \texttt{maxThreads} (mục 2.3). Với thread pool, số tác vụ xử lý cùng lúc bị giới hạn bởi kích thước pool (tr.~35--36) & Khớp \\
+\hline
+KT: lúc một luồng chờ I/O, nhân CPU được dùng cho luồng khác (mục 3.6) & Luồng bị chặn trên I/O được hệ điều hành chuyển sang trạng thái chờ, nhân CPU được giao cho luồng khác đang sẵn sàng chạy (tr.~35) & Khớp \\
+\hline
+VT: lúc chờ I/O, luồng ảo nhả carrier; không bị pin (G10) & JEP 444 và JEP 491 (mục 2). Luận văn dùng OpenJDK 25, đã có JEP 491 (tr.~43) & Khớp, với điều kiện dùng Java 24 trở lên \\
+\hline
+Đổi luồng không tốn thời gian, tức mô hình không có chi phí quản lý luồng (G11) & Với platform thread, số lần đổi luồng, số lần cache miss (CPU không tìm thấy dữ liệu trong bộ nhớ đệm, phải lấy từ RAM chậm hơn) và thời gian CPU dành cho việc quản lý luồng tăng theo số tác vụ; virtual thread tốn ít hơn nhiều (tr.~115--116, 119) & Không khớp với KT khi có nhiều luồng: mô hình sẽ cho KT tốt hơn thực tế \\
+\hline
+Thời gian chờ I/O không phụ thuộc tải, khối IO không có hàng chờ (G4) & Bài đo mạng dùng thời gian chờ cố định 10~ms cho mọi request (tr.~65) & Khớp với bài đo này. Database thật có thể chậm đi khi tải cao, nhưng database nằm ngoài ranh giới (mục 1) \\
+\hline
+Client gửi request theo tốc độ $\lambda$, không chờ request trước được trả lời (G6; mục 9.1) & Nhóm 2 của bài đo mạng đặt tốc độ gửi và hiệu chỉnh cách đo theo tốc độ đó; nhóm 1 thì không (tr.~65, 77) & Khớp một phần: chỉ dùng nhóm 2 để so $r$ \\
+\hline
+\end{tabularx}
+\end{table}
+
+Giả định không tính chi phí đổi luồng (G11) là điểm khác quan trọng nhất. Mô hình không có chi phí quản lý luồng, nhưng số đo cho thấy với KT chi phí này tăng lên khi số luồng lớn. Nhóm giữ mô hình đơn giản như vậy và ghi rõ hệ quả: khi so KT với VT ở mức nhiều luồng, mô hình sẽ cho KT tốt hơn thực tế. Khác biệt này được ghi lại ở mục 13.
+
+\subsection{Tham số đầu vào}
+\label{sec:val_thamso}
+
+Giá trị tham số được đặt ở mục 6. Mục này chỉ nêu các mốc lấy từ hệ thống thật, dùng để xem giá trị đã đặt có hợp lý không.
+\begin{itemize}
+  \item \textbf{Số nhân $c$.} Luận văn chạy hai cấu hình Java với 16 luồng xử lý trên máy 16 nhân, còn Node.js với một luồng (luận văn, tr.~77, 103). Điều này khớp với cách mô hình đặt: KT và VT dùng $c$ nhân, EL dùng một nhân. Với VT, số carrier mặc định bằng số nhân CPU (mục 2.4).
+  \item \textbf{Số luồng $T$ của KT.} Tomcat mặc định 200 luồng (mục 2.3). Đây là mốc tham khảo cho $T$.
+  \item \textbf{Tỉ lệ chờ I/O $f_{\mathrm{IO}}$.} Từ bài đo mạng có thể ước lượng thời gian xử lý của một request. Slide pe4 gọi $E[s]$ là thời gian phục vụ trung bình một job và $\mu = 1/E[s]$ là tốc độ phục vụ của một server (tr.~20), rồi nêu điều kiện ổn định $\lambda < c\mu$: tốc độ đến không được vượt tổng tốc độ phục vụ của $c$ server (tr.~39). Vì vậy một nhân phục vụ được tối đa $1/E[s]$ request mỗi giây, với $E[s] = E[s_1] + E[s_2]$ là phần thời gian request thật sự chiếm nhân. Node.js chỉ dùng một luồng và đạt tối đa khoảng 33,5 nghìn request/giây; luận văn cho rằng đây là giới hạn của chính luồng đó (Bảng 4.27; tr.~117). Coi toàn bộ việc của luồng này là xử lý lần 1 và lần 2 thì $E[s_1] + E[s_2] \approx 1/33\,500~\text{giây} \approx 0{,}03~\text{ms}$. Khi đó $f_{\mathrm{IO}} \approx 10 / (10 + 0{,}03) \approx 0{,}997$, tức request gần như chỉ có chờ. Đây là ước lượng của nhóm, dùng để chọn mức $f_{\mathrm{IO}}$ cao cho các kịch bản V1--V4.
+  \item \textbf{Phân phối.} Bài đo mạng dùng thời gian chờ cố định. Nếu mô hình dùng phân phối mũ cho $d$ (để so với công thức ở mục 10) thì $r$ trong mô hình sẽ dao động nhiều hơn. Vì vậy các kịch bản chỉ so chiều hướng của $r_{95}$, không so giá trị.
+\end{itemize}
+
+\subsection{Kịch bản so sánh đầu ra}
+\label{sec:val_kichban}
+
+Bảng~\ref{tab:val_kichban} liệt kê các kịch bản sẽ chạy ở Phase 2. Mỗi kịch bản có xu hướng ở hệ thống thật (kèm nguồn), cấu hình mô hình tương ứng, và tiêu chí để nói là khớp. Các kịch bản dùng cùng mô hình với mục 7 nhưng là các lần chạy riêng, không phải các mức factor của mục 7, vì tham số cần đặt giống bài đo thật. Giá trị $c$ lấy theo mục 6, còn $T$ và $K$ thì không. Theo công thức ở mục 10.3, với $E[s_1]+E[s_2] \approx 0{,}03$~ms và $E[d] = 10$~ms (mục 11.4), $T = 200$ giới hạn KT ở $T/(E[s_1]+E[d]+E[s_2]) \approx 20$ request/ms, thấp hơn trần $1/(E[s_1]+E[s_2]) \approx 33$ request/ms của EL, tức ngược với xu hướng ở V2. Tương tự, theo luật Little (slide pe4, tr.~23), $K = 1000$ giữ thông lượng của VT không quá khoảng $K/(E[s_1]+E[d]+E[s_2]) \approx 100$ request/ms, trước khi chạm trần $c/(E[s_1]+E[s_2]) \approx 133$ request/ms của bốn nhân. Vì vậy ở mọi kịch bản, nhóm đặt $K$ đủ lớn để không giới hạn trước nhân. $T$ cũng đặt đủ lớn, giống bài đo mạng nơi mỗi kết nối có một luồng riêng (luận văn, tr.~65), trừ V3 cố ý đặt $T$ nhỏ. Giá trị cụ thể của từng lần chạy được chốt ở Phase 2. Số liệu V1--V4 lấy từ bài đo mạng, V5 từ bài đo hỗn hợp; ở cả hai bài, nhóm chỉ xét ba runtime ứng với EL, KT, VT.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\caption{Kịch bản validation cho Phase 2. Cột Hệ thống thật lấy từ luận văn~\cite{kaeten2026}; trong ngoặc là bảng hoặc trang của luận văn}
+\label{tab:val_kichban}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{2.0cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}p{3.0cm}|>{\raggedright\arraybackslash}p{3.6cm}|}
+\hline
+\textbf{Kịch bản} & \textbf{Hệ thống thật} & \textbf{Cấu hình mô hình} & \textbf{Khớp khi} \\
+\hline
+V1. Tải thấp, I/O nhiều & Ở 100 kết nối, ba runtime cho thông lượng gần nhau (8,8--9,5 nghìn request/giây), trung vị của $r$ từ 10,4 đến 11,3~ms, sát mức chờ 10~ms (Bảng 4.25--4.27) & $f_{\mathrm{IO}}$ cao; $\lambda$ thấp so với tốc độ tối đa của cả ba cơ chế & Cả ba có $X \approx \lambda$; $E[r]$ của ba cơ chế gần nhau và gần $E[s_1] + E[d] + E[s_2]$ \\
+\hline
+V2. EL chạm trần trước & Node.js đạt tối đa khoảng 33,5 nghìn request/giây từ 500 kết nối; KT và VT lên tới khoảng 102 và 130 nghìn. Luận văn giải thích là do giới hạn của một luồng (Bảng 4.25--4.27; tr.~117) & $f_{\mathrm{IO}}$ cao; $T$, $K$ đủ lớn; tăng dần $\lambda$ & $X$ lớn nhất của EL thấp nhất; khi EL chạm trần thì $U$ của EL gần 1 và hàng chờ nhân dài ra \\
+\hline
+V3. KT thấp hơn VT & KT dừng ở khoảng 102 nghìn, VT tới khoảng 130 nghìn request/giây. Luận văn gắn kết quả này với việc KT có ít request đang xử lý cùng lúc hơn (tr.~116--117) & $f_{\mathrm{IO}}$ cao; tăng dần $\lambda$; $T$ nhỏ hơn số request cần xử lý cùng lúc ở tải cao & $X$ lớn nhất của KT không vượt VT; khoảng cách xuất hiện khi hàng chờ luồng có request \\
+\hline
+V4. Tăng tải tới quá tải & Ở 50\% tốc độ tối đa, ba runtime trả đủ tốc độ gửi, phân vị 99 của $r$ từ 15 đến 38~ms. Ở 80\%, phân vị 99 vượt 250~ms ở cả ba. Ở 110\%, KT giảm từ 101,8 xuống 94,3 nghìn request/giây; Node.js giảm từ 32,5 xuống 29,1 nghìn và có 590 lỗi kết nối; VT vẫn đạt 122,6 nghìn (Bảng 4.28) & $f_{\mathrm{IO}}$ cao; $\lambda$ bằng 50\%, 80\%, 100\%, 110\% tốc độ tối đa của từng cơ chế & $r_{95}$ tăng mạnh từ mức 50\% lên 80\% ở cả ba; trên 100\%, $X$ không tăng thêm, request dồn lại tới khi đủ $K$ thì bị từ chối ($P_{\mathrm{rej}} > 0$) \\
+\hline
+V5. CPU và I/O xen kẽ & VT có thông lượng cao nhất. KT giữ nhân bận gần hết, nhưng một phần lớn là việc quản lý luồng. Node.js để trống khoảng 96\% năng lực máy vì phần tính toán chỉ chạy trên một luồng (tr.~115--116) & $f_{\mathrm{IO}}$ trung bình; $\lambda$ cao; $T$ đủ lớn & EL bị giới hạn bởi một nhân. Mô hình sẽ cho KT xấp xỉ VT; đây là khác biệt đã biết do G11 \\
+\hline
+\end{tabularx}
+\end{table}
+
+Một số kịch bản cần ghi chú thêm:
+\begin{itemize}
+  \item \textbf{V3} có thể khớp chiều nhưng khác nguyên nhân. Trong mô hình, KT thấp hơn VT chỉ vì giới hạn $T$. Trong bài đo mạng, mỗi kết nối có một luồng riêng (luận văn, tr.~65), tức không có giới hạn số luồng nhỏ; ở phần so sánh chung, luận văn cho rằng chi phí của platform thread tăng theo số tác vụ (G11). Vì vậy nếu V3 khớp thì đó chỉ là bằng chứng yếu.
+  \item \textbf{V4.} Ý thứ nhất của tiêu chí dựa trên kết quả lý thuyết: với M/M/1, $E[r] = (1/\mu)/(1-\rho)$, trong đó $\rho = \lambda/\mu$ là mức tải của server, nên $r$ tăng rất nhanh khi $\rho$ tới gần 1 (slide pe4, tr.~44, 54). Mô hình sẽ không tái hiện việc thông lượng của KT và EL giảm khi quá tải, vì mô hình không có cơ chế nào làm việc đó xảy ra. Slide pe7 có bài tập hỏi kết quả nào cần được validate kỹ, trong đó có trường hợp thông lượng giảm khi tải tăng (tr.~45). Nếu mô hình của nhóm cho ra hiện tượng này thì phải kiểm tra lại mô hình. Ngoài ra, khi quá tải Node.js từ chối bớt kết nối, còn hai cấu hình Java nhận hết và để thời gian đáp ứng tăng (luận văn, tr.~117). Trong mô hình, cả ba cơ chế dùng chung một giá trị $K$ nên không thể hiện khác biệt này.
+  \item \textbf{V5.} Bài đo hỗn hợp đọc file trên ổ đĩa. Node.js giao việc đọc file cho thread pool của libuv (mục 2.2), khác với giả định I/O mạng của bài (mục 2). Vì vậy ở V5 chỉ dùng kết quả của Node.js cho ý ``phần tính toán chạy trên một luồng''.
+\end{itemize}
+
+\subsection{Cách kết luận}
+\label{sec:val_ketluan}
+
+\begin{itemize}
+  \item Một kịch bản được coi là khớp khi mô hình cho cùng thứ tự giữa các cơ chế và cùng chiều thay đổi theo tải như số đo thật. Nhóm không so con số, vì phần cứng, framework và tải của các bài đo khác với mô hình, và ở ví dụ HackerNoon, hai hệ thống chịu cùng một tải mà thông lượng chênh nhau hơn hai lần, chủ yếu do framework theo nhận xét của tác giả.
+  \item Mỗi điểm không khớp phải giải thích được bằng một giả định đã ghi (mục 12) hoặc một khác biệt đã liệt kê (mục 13). Nếu không giải thích được, nhóm xem lại mô hình và chạy lại các bước verification ở mục 10.
+  \item Báo cáo Phase 2 có một bảng cho V1--V5, gồm: kết quả mô hình, khớp hay không, và lý do.
+\end{itemize}
+
+% === GHI CHÚ (GĐ3) ===
+% - Bảng tab:val_giadinh dùng mã G của mục 12 (G4, G6, G10, G11); không còn mã G riêng của mục 11.
+% - V1–V5 là các lần chạy validation riêng (T, K đủ lớn, trừ V3); giá trị cụ thể chốt ở Phase 2.
+% - Tài liệu tham khảo: các khóa dùng chung (de_btl, slide_pe3, slide_pe4, slide_pe7, jep444,
+%   tomcat_http, kaeten2026) đã có trong refs_A.bib. refs_B.bib chỉ \cite, không định nghĩa lại
+%   (trùng khóa thì BibTeX báo lỗi "Repeated entry").

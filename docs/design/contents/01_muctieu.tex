@@ -1,0 +1,96 @@
+\section{Mục tiêu và ranh giới hệ thống}
+\label{sec:muctieu}
+
+Đây là bước 1 trong quy trình đánh giá hiệu năng của đề: ``Define system goals: Establish the system boundaries and objectives'' (xác định mục tiêu: đặt ranh giới và mục tiêu của hệ thống) (đề, mục 1, tr.~2).
+
+\subsection{Mục tiêu đánh giá}
+\label{sec:muctieu_muctieu}
+
+Đề yêu cầu xây dựng một ứng dụng mô phỏng sự kiện rời rạc để mô hình hóa và đánh giá các hệ thống có giao tiếp và thao tác bất đồng bộ (đề, tr.~1). Hệ thống nhóm chọn là một server nhận request theo kiểu non-blocking, đúng như đề mô tả ở mục 4 (tr.~5 và 7): tin nhắn chưa xử lý được thì nằm trong bộ đệm, việc nhận tách khỏi việc xử lý, bên gửi gửi xong thì làm việc khác, còn bên nhận khi được báo thì cho tác vụ đang chờ chạy tiếp. Phần xử lý request của server có thể làm theo một trong ba cơ chế ở mục 2: event loop (EL), multi kernel thread (KT) và multi virtual thread (VT).
+
+Mục tiêu của bài là so sánh hiệu năng của ba cơ chế này khi request có tỉ lệ thời gian chờ I/O khác nhau. Đề gọi kiểu dùng mô phỏng này là system evaluation: ước lượng hiệu năng của từng cấu hình hệ thống cụ thể (đề, mục 3, tr.~4). Việc đổi tỉ lệ chờ I/O rồi xem kết quả thay đổi ra sao thuộc loại sensitivity analysis (phân tích độ nhạy) mà đề cũng nêu ở cùng chỗ.
+
+Bài trả lời hai câu hỏi:
+\begin{enumerate}
+  \item Với mỗi mức tỉ lệ chờ I/O $f_{\mathrm{IO}}$, cơ chế nào cho thông lượng $X$ cao nhất và $r_{95}$ thấp nhất? ($r_{95}$ là mức thời gian đáp ứng mà 95\% request không vượt quá.) Kết quả đó có giải thích được bằng việc mỗi cơ chế giữ gì trong lúc chờ I/O (mục 2) hay không?
+  \item Khi tải $\lambda$ tăng dần, mỗi cơ chế bắt đầu quá tải ở mức tải nào, và hàng chờ nào dài ra trước?
+\end{enumerate}
+Quá tải ở đây nghĩa là thông lượng không tăng theo tải nữa, $r_{95}$ tăng mạnh, hoặc request bắt đầu bị từ chối. Server có hai hàng chờ: hàng chờ luồng gồm các request đã vào server nhưng chưa có luồng (chỉ KT có), và hàng chờ nhân gồm các phần xử lý đã sẵn sàng nhưng chưa có nhân CPU rảnh (cả ba cơ chế đều có). $d$ là thời gian một request chờ I/O. Các ký hiệu $f_{\mathrm{IO}}$, $\lambda$, $X$, $r_{95}$ được định nghĩa ở mục 5 và mục 6.
+
+Slide pe3 (tr.~17--18) nhắc rằng khi chọn metric cần biết mục tiêu (so sánh hai hệ thống, đánh giá một cải tiến, hay ước lượng chi phí) và người đọc kết quả là ai. Ở bài này, mục tiêu là so sánh; người đọc là người thiết kế một server có nhiều I/O, đang cần chọn một trong ba cơ chế.
+
+\subsection{Ranh giới hệ thống}
+\label{sec:muctieu_ranhgioi}
+
+Slide pe2 (tr.~12--13) định nghĩa ranh giới hệ thống là ``a conceptual line that divides the system that you want to study from everything else'' (đường ranh giới trên khái niệm, tách phần hệ thống cần nghiên cứu khỏi mọi thứ còn lại), và cách định nghĩa hệ thống phụ thuộc vào mục tiêu nghiên cứu. Slide nêu bốn cách xác định ranh giới (tr.~16). Nhóm dùng ba cách đầu:
+\begin{itemize}
+  \item \textbf{Chia theo chức năng (functional decomposition).} Chia thành ba phần: client gửi request, server xử lý request, và hệ thống phía sau (database, dịch vụ khác) mà server gọi I/O tới.
+  \item \textbf{Xét môi trường (contextual analysis).} Client và hệ thống phía sau tương tác với server nhưng không do server quyết định. Hai phần này nằm ngoài ranh giới; mô hình chỉ mô tả chúng bằng tham số đầu vào.
+  \item \textbf{Theo metric (performance metrics).} Giữ trong ranh giới những thành phần ảnh hưởng trực tiếp tới thông lượng $X$, thời gian đáp ứng $r$ và tỉ lệ bị từ chối. Ba cơ chế chỉ khác nhau ở phần xử lý của server, nên phần này phải nằm trọn trong ranh giới.
+\end{itemize}
+Cách thứ tư là chỉnh dần ranh giới sau khi chạy thử (iterative refinement). Nhóm dùng cách này ở Phase 2 nếu kết quả chạy thử cho thấy cần đổi.
+
+Hình~\ref{fig:ranhgioi} vẽ ranh giới. Bảng~\ref{tab:ranhgioi} liệt kê từng thành phần và cách mô hình xử lý nó.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, align=center, font=\small, minimum height=1.2cm},
+  arr/.style={-{Stealth}, thick},
+  lab/.style={font=\footnotesize, align=center}]
+\node[box, text width=2.2cm] (client) {Client\\(gửi request\\với tốc độ $\lambda$)};
+\node[box, text width=4.3cm, right=2.5cm of client] (server) {Server\\bộ đệm ($K$ request), hàng chờ luồng, hàng chờ nhân, $T$ luồng, $c$ nhân, luật của cơ chế};
+\node[box, text width=2.0cm, right=1.9cm of server] (io) {I/O\\(chờ $d$)};
+\node[box, text width=2.0cm, dashed, draw=gray, text=gray, below=0.9cm of io] (db) {Database,\\dịch vụ khác};
+\node[draw, dashed, thick, inner sep=8pt, fit=(server)] (bd) {};
+\node[font=\footnotesize, above=1pt of bd] {Ranh giới hệ thống};
+\draw[arr] ([yshift=3mm]client.east) -- node[lab, above] {request} ([yshift=3mm]bd.west);
+\draw[arr] ([yshift=-3mm]bd.west) -- node[lab, below] {kết quả hoặc\\từ chối} ([yshift=-3mm]client.east);
+\draw[arr] ([yshift=3mm]bd.east) -- node[lab, above] {gọi I/O} ([yshift=3mm]io.west);
+\draw[arr] ([yshift=-3mm]io.west) -- node[lab, below] {báo xong} ([yshift=-3mm]bd.east);
+\draw[gray, dashed] (io) -- (db);
+\end{tikzpicture}
+\caption{Ranh giới hệ thống. Phần trong khung nét đứt được mô hình chi tiết; client và I/O chỉ được mô tả bằng tham số; database nằm ngoài, không được mô hình}
+\label{fig:ranhgioi}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\caption{Thành phần trong và ngoài ranh giới}
+\label{tab:ranhgioi}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{4.4cm}|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}X|}
+\hline
+\textbf{Thành phần} & \textbf{Vị trí} & \textbf{Trong mô hình} \\
+\hline
+Bộ đệm của server (tối đa $K$ request) & Trong & Đếm số request trong server; đủ $K$ thì từ chối request mới \\
+\hline
+Hàng chờ luồng và $T$ luồng (chỉ KT) & Trong & Luồng là con số đếm; hàng chờ theo thứ tự đến trước làm trước \\
+\hline
+Hàng chờ nhân và $c$ nhân (với VT là $c$ carrier) & Trong & Nhân là con số đếm; hàng chờ theo thứ tự đến trước làm trước \\
+\hline
+Luật của ba cơ chế: lúc chờ I/O giữ gì & Trong & Là factor chính của bài (mục 7) \\
+\hline
+Client & Ngoài, thay bằng tham số & Chỉ gửi request với tốc độ $\lambda$ và nhận kết quả hoặc bị từ chối (workload, mục 9) \\
+\hline
+Lời gọi I/O tới database, dịch vụ khác & Ngoài, thay bằng tham số & Chỉ là thời gian chờ $d$; không xếp hàng, luôn thành công \\
+\hline
+Bên trong database, dịch vụ phía sau & Ngoài, bỏ qua & Nếu database chậm đi khi tải cao thì mô hình không thấy (mục 11, G6) \\
+\hline
+Mạng giữa client và server & Ngoài, bỏ qua & Không tính độ trễ mạng \\
+\hline
+Chi tiết của hệ điều hành: lập lịch, đổi luồng, bộ nhớ đệm & Ngoài, bỏ qua & Đổi luồng không tốn thời gian (mục 11, G5) \\
+\hline
+Bộ nhớ dùng cho mỗi luồng & Ngoài, bỏ qua & Không đo; giới hạn này chỉ thể hiện gián tiếp qua số luồng $T$ \\
+\hline
+Framework, phần đọc và ghi HTTP & Ngoài, bỏ qua & Gộp vào thời gian xử lý lần 1 và lần 2 \\
+\hline
+\end{tabularx}
+\end{table}
+
+% === ĐỀ NGHỊ SỬA TRANG CHUNG (xử lý ở GĐ3) ===
+% - Mục 12 (gói B): thêm giả định "không tính độ trễ mạng giữa client và server"
+%   (request đến server đúng lúc client gửi; kết quả về client đúng lúc server trả).
+% - Mục 12/13: "bộ nhớ dùng cho mỗi luồng" nằm ngoài ranh giới; giới hạn bộ nhớ chỉ thể hiện qua T.
+% - Hai câu hỏi đánh giá ở 1.1 dùng factor mức tải lambda (câu 2) -> mục 7 nên giữ factor tùy chọn này.

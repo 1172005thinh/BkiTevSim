@@ -1,0 +1,217 @@
+% ============================================================
+% 03_mohinh.tex  --  Muc 3: Mo hinh mo phong   (Goi B, viec B1)
+% Goi can: amsmath, booktabs, tabularx, tikz (libraries: positioning, arrows.meta, fit, calc)
+% Dau vao: Phase1_Overview_dot2.md. Khong doi ky hieu, ten su kien.
+% ============================================================
+\section{Mô hình mô phỏng}\label{sec:mohinh}
+
+Mục này mô tả \emph{mô hình}: phần nhóm tự viết trên công cụ \texttt{bkitevsim}. Mô hình không phải hệ thống thật (Node.js, Tomcat, Java), cũng không phải công cụ. Luồng, nhân chỉ là các \emph{con số đếm}; thời gian là mốc thời gian (timestamp) của sự kiện (mục~\ref{sec:giadinh}, G2).
+
+\subsection{Tóm tắt hành vi của hệ thống mô phỏng}\label{sec:mohinh:tomtat}
+Client gửi các request theo các mốc ngẫu nhiên và không chờ trả lời. Server nhận một request nếu trong server đang có ít hơn $K$ request, ngược lại từ chối. Mỗi request được nhận đi qua ba bước: \emph{xử lý lần 1} (cần một nhân, mất $s_1$), \emph{chờ I/O} (mất $d$, không cần nhân), \emph{xử lý lần 2} (cần một nhân, mất $s_2$), rồi server trả kết quả. Khi chờ I/O, request không chiếm nhân, nhưng có thể vẫn chiếm một luồng. Ba cơ chế chỉ khác nhau ở một điểm: \textbf{lúc request chờ I/O thì cái gì bị giữ} (mục~\ref{sec:mohinh:giu}). Hàng đợi xuất hiện khi có nhiều lần xử lý sẵn sàng hơn số nhân (hàng chờ nhân), và với KT khi request đến mà hết luồng (hàng chờ luồng).
+
+\subsection{Ba khối mô phỏng (LP)}\label{sec:mohinh:lp}
+
+Mô hình có ba LP: Client, Server và IO. Bảng~\ref{tab:lp} ghi việc làm, trạng thái và các sự kiện nhận, gửi của từng LP; Hình~\ref{fig:kientruc} vẽ cách ba LP nối với nhau.
+\begin{table}[ht]
+\centering\small
+\caption{Ba LP của mô hình. Tên sự kiện thống nhất trong nhóm.}\label{tab:lp}
+\begin{tabularx}{\textwidth}{@{}l Y Y Y@{}}
+\toprule
+\textbf{LP} & \textbf{Việc làm} & \textbf{Trạng thái (state)} & \textbf{Sự kiện nhận $\to$ gửi} \\
+\midrule
+Client &
+Sinh \texttt{REQUEST} sau mỗi khoảng ngẫu nhiên, trung bình $1/\lambda$, không chờ trả lời. Ghi mốc gửi của từng request; khi nhận kết quả tính thời gian đáp ứng. &
+Số đã gửi; số nhận \texttt{RESPONSE}; số nhận \texttt{REJECT}; mốc gửi của từng request; danh sách $r$ đã đo. &
+Nhận \texttt{RESPONSE}, \texttt{REJECT}. Gửi \texttt{REQUEST} (đến Server). \\
+\addlinespace
+Server &
+Nhận request hoặc từ chối; cấp nhân và luồng theo luật của cơ chế (mục~\ref{sec:mohinh:luat}); sau mỗi lần xử lý, lên lịch kết thúc; gửi yêu cầu I/O; khi có thông báo I/O xong thì cho request chạy tiếp. &
+$n$, $b$, $u$, hàng chờ nhân, hàng chờ luồng (mục~\ref{sec:mohinh:state}). &
+Nhận \texttt{REQUEST}, \texttt{CPU\_DONE} (tự gửi cho mình), \texttt{IO\_DONE}. Gửi \texttt{CPU\_DONE}, \texttt{IO\_REQ}, \texttt{RESPONSE}, \texttt{REJECT}. \\
+\addlinespace
+IO &
+Mô tả DB hoặc API ngoài (ngoài ranh giới của hệ thống đánh giá). Mỗi yêu cầu chỉ tốn thời gian chờ $d$, không xếp hàng chờ ai. &
+Số request đang chờ I/O $n_{\text{io}}$ (chỉ để đo, không giới hạn). &
+Nhận \texttt{IO\_REQ}. Gửi \texttt{IO\_DONE} (đến Server) tại mốc hiện tại $+\,d$. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=0.85, transform shape,
+  font=\small, >=Stealth,
+  blk/.style={draw, rounded corners=2pt, align=center, minimum height=9mm},
+  q/.style={draw, minimum width=16mm, minimum height=7mm, align=center, font=\footnotesize},
+]
+\node[blk, minimum width=22mm, minimum height=26mm] (cl) at (0,0) {Client\\LP};
+\node[blk, minimum width=62mm, minimum height=38mm] (sv) at (7.6,0) {};
+\node[above=1mm of sv.north, font=\small\bfseries] {Server LP};
+\node[q] (qt) at (5.7,1.1) {hàng chờ luồng\\(chỉ KT)};
+\node[q] (qn) at (5.7,-0.9) {hàng chờ nhân};
+\node[q, minimum width=19mm] (cpu) at (9.5,-0.9) {$c$ nhân\\(EL: 1)};
+\node[q, minimum width=19mm] (thr) at (9.5,1.1) {$T$ luồng\\(chỉ KT)};
+\draw[->] (qt) -- (qn);
+\draw[->] (qn) -- (cpu);
+\draw[dashed] (thr.south) -- (cpu.north);
+\node[blk, minimum width=22mm, minimum height=26mm] (io) at (15.6,0) {IO\\LP\\(chờ $d$)};
+\draw[->] ([yshift=3mm]cl.east) -- node[above, font=\footnotesize] {\texttt{REQUEST}} ([yshift=3mm]sv.west);
+\draw[->] ([yshift=-3mm]sv.west) -- node[below, font=\footnotesize] {\texttt{RESPONSE} / \texttt{REJECT}} ([yshift=-3mm]cl.east);
+\draw[->] ([yshift=3mm]sv.east) -- node[above, font=\footnotesize] {\texttt{IO\_REQ}} ([yshift=3mm]io.west);
+\draw[->] ([yshift=-3mm]io.west) -- node[below, font=\footnotesize] {\texttt{IO\_DONE}} ([yshift=-3mm]sv.east);
+\end{tikzpicture}
+\caption{Kiến trúc mô hình. \texttt{CPU\_DONE} là sự kiện Server tự gửi cho mình nên không vẽ. Request đang chờ I/O không nằm trong hàng nào (nó đang ở IO LP) nhưng vẫn được đếm vào $K$.}\label{fig:kientruc}
+\end{figure}
+
+\subsection{Trạng thái của Server LP}\label{sec:mohinh:state}
+\begin{itemize}
+  \item $n$: số request đang ở trong server (đang chạy, đang chờ nhân, đang chờ luồng, đang chờ I/O). Luôn $n \le K$.
+  \item $b$: số nhân đang bận (bộ đếm nhân). Luôn $b \le c$, trong đó $c = 1$ với EL và $c$ là số nhân của server với KT và VT.
+  \item $u$: số luồng đang bị giữ (bộ đếm luồng), chỉ dùng cho KT. Luôn $u \le T$.
+  \item Hàng chờ nhân: các cặp (request, lần xử lý) đã sẵn sàng chạy nhưng chưa có nhân; thứ tự ai đến trước làm trước.
+  \item Hàng chờ luồng (chỉ KT): các request đã được nhận nhưng chưa có luồng; thứ tự ai đến trước làm trước.
+\end{itemize}
+Với mọi cơ chế, $n = b + |\text{hàng chờ nhân}| + |\text{hàng chờ luồng}| + n_{\text{io}}$ ở mọi thời điểm. Đẳng thức này được dùng làm một phép kiểm ở mục~\ref{sec:verif}.
+
+\subsection{Sự kiện}\label{sec:mohinh:sukien}
+
+Mô hình có sáu loại sự kiện (bảng~\ref{tab:sukien}). Mỗi sự kiện là một thông điệp có mốc thời gian, gửi từ một LP tới một LP khác; riêng \texttt{CPU\_DONE} là Server tự gửi cho chính mình.
+\begin{table}[ht]
+\centering\small
+\caption{Sự kiện của mô hình.}\label{tab:sukien}
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\textbf{Sự kiện} & \textbf{Từ $\to$ đến} & \textbf{Ý nghĩa} \\
+\midrule
+\texttt{REQUEST}  & Client $\to$ Server & Client gửi request, không chờ \\
+\texttt{REJECT}   & Server $\to$ Client & $n = K$ lúc request đến, request bị từ chối \\
+\texttt{CPU\_DONE}& Server $\to$ Server & Xong một lần xử lý (lần 1 hoặc lần 2), nhả nhân \\
+\texttt{IO\_REQ}  & Server $\to$ IO     & Gửi yêu cầu I/O, không chờ \\
+\texttt{IO\_DONE} & IO $\to$ Server     & Thông báo I/O xong, đánh thức đúng request đang chờ \\
+\texttt{RESPONSE} & Server $\to$ Client & Trả kết quả (xong xử lý lần 2) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Luật của ba cơ chế}\label{sec:mohinh:luat}
+Bảng~\ref{tab:luat} nhắc lại luật ở 4 thời điểm. Các bước dưới bảng là cách Server LP xử lý từng sự kiện, trong đó chỉ có các dòng ghi ``(KT)'' là khác nhau giữa cơ chế; EL khác VT ở chỗ $c=1$.
+
+\begin{table}[ht]
+\centering\small
+\caption{Luật ở 4 thời điểm.}\label{tab:luat}
+\begin{tabularx}{\textwidth}{@{}l Y Y Y@{}}
+\toprule
+\textbf{Thời điểm} & \textbf{EL} & \textbf{KT} & \textbf{VT} \\
+\midrule
+\textcircled{1} Request đến & Vào hàng chờ nhân & Xin một luồng; hết luồng thì vào hàng chờ luồng & Vào hàng chờ nhân \\
+\textcircled{2} Xong xử lý lần 1, đi chờ I/O & Nhả nhân & Nhả nhân, vẫn giữ luồng & Nhả carrier \\
+\textcircled{3} I/O xong & Xử lý lần 2 vào cuối hàng chờ nhân & Vào hàng chờ nhân & Vào hàng chờ nhân \\
+\textcircled{4} Xong xử lý lần 2 & Trả kết quả & Trả kết quả, trả luồng cho request đang chờ luồng & Trả kết quả \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Khi Server nhận \texttt{REQUEST} (thời điểm \textcircled{1}).}
+\begin{enumerate}
+  \item Nếu $n = K$: gửi \texttt{REJECT} cho Client; dừng.
+  \item Ngược lại $n \leftarrow n+1$.
+  \item (KT) Nếu $u < T$: $u \leftarrow u+1$ rồi làm bước 4; nếu $u = T$: đưa request vào hàng chờ luồng; dừng.
+  \item \textbf{Chạy}(request, lần 1).
+\end{enumerate}
+
+\paragraph{\textbf{Chạy}(request, lần $i$).} Nếu $b < c$: $b \leftarrow b+1$ và lên lịch \texttt{CPU\_DONE} tại (mốc hiện tại $+$ thời gian xử lý lần $i$ của request đó, tức $s_i$). Ngược lại đưa (request, lần $i$) vào cuối hàng chờ nhân.
+
+\paragraph{Khi Server nhận \texttt{CPU\_DONE} của (request, lần $i$) (thời điểm \textcircled{2} hoặc \textcircled{4}).}
+\begin{enumerate}
+  \item $b \leftarrow b-1$. Nếu hàng chờ nhân không rỗng: lấy phần tử đầu hàng và \textbf{Chạy} nó.
+  \item Nếu $i=1$ (thời điểm \textcircled{2}): gửi \texttt{IO\_REQ} cho IO LP. Request không nằm trong hàng nào, không giữ nhân; \emph{(KT)} vẫn giữ luồng.
+  \item Nếu $i=2$ (thời điểm \textcircled{4}): gửi \texttt{RESPONSE} cho Client; $n \leftarrow n-1$. \emph{(KT)} $u \leftarrow u-1$; nếu hàng chờ luồng không rỗng thì lấy request đầu hàng, $u \leftarrow u+1$, \textbf{Chạy}(request, lần 1).
+\end{enumerate}
+
+\paragraph{Khi Server nhận \texttt{IO\_DONE} (thời điểm \textcircled{3}).} \textbf{Chạy}(request, lần 2). Với EL, lần 2 vào cuối hàng chờ nhân như mọi lần xử lý khác (không được ưu tiên).
+
+Mỗi lần xử lý đã chạy thì chạy xong mới đổi (không ngắt giữa chừng; giả định G3 ở mục~\ref{sec:giadinh}).
+
+\subsection{Lúc chờ I/O thì cái gì bị giữ}\label{sec:mohinh:giu}
+\begin{table}[ht]
+\centering\small
+\caption{Thứ bị giữ và thứ được nhả trong lúc request chờ I/O.}\label{tab:giu}
+\begin{tabularx}{\textwidth}{@{}l Y Y Y@{}}
+\toprule
+ & \textbf{EL} & \textbf{KT} & \textbf{VT} \\
+\midrule
+Nhân & Nhả & Nhả & Nhả (carrier) \\
+Luồng & Không có giới hạn; không giữ gì & \textbf{Giữ một luồng hệ điều hành} (trong $T$) & Giữ một luồng ảo (rẻ, không giới hạn) \\
+Chỗ trong $K$ & Giữ & Giữ & Giữ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Lúc chờ I/O request không cần CPU, nên cả ba cơ chế đều nhả nhân. Chỗ trong $K$ luôn bị giữ vì $K$ đếm cả request đang chờ I/O (mục~\ref{sec:giadinh}, G1). Điểm khác duy nhất là luồng: chỉ KT bị giới hạn số luồng nên có thể từ chối việc \emph{bắt đầu} một request dù nhân đang rảnh. Đây là chỗ ba cơ chế cho kết quả khác nhau.
+
+\subsection{Ánh xạ sang khung mẫu của đề và sang 6 mô hình hàng đợi}\label{sec:mohinh:anhxa}
+\paragraph{Khung mẫu (đề, mục 2.3 và Hình 2, trang 3).} Đề mô tả khung gồm ba phần: \emph{Arrival event} (sinh các request đến theo phân phối và tham số như \texttt{mean\_interarrival}\allowbreak\texttt{time}), \emph{Server} (cấu hình tham số server) và \emph{Processing event} (sinh thông báo hoặc bản ghi log khi xử lý sự kiện). Ánh xạ:
+
+\begin{table}[ht]
+\centering\small
+\caption{Ánh xạ khung mẫu của đề sang mô hình của nhóm.}\label{tab:khung}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\textbf{Khung mẫu của đề} & \textbf{Mô hình của nhóm} \\
+\midrule
+\emph{Arrival event} & Client LP phát \texttt{REQUEST}; \texttt{mean\_interarrival}\allowbreak\texttt{time} $= 1/\lambda$ \\
+\emph{Server} (tham số server) & Server LP với $c$, $T$, $K$ và cơ chế; IO LP là phần thêm vào để thể hiện chờ I/O \\
+\emph{Processing event} (log) & \texttt{CPU\_DONE} và \texttt{RESPONSE}: tại đó ghi mốc thời gian để tính metric \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Sáu mô hình hàng đợi (đề, mục 2.1, trang 2).} Một Server LP dùng chung, chỉnh $c$ và $K$, cho ra cả sáu mô hình khi \emph{không có I/O} ($d=0$, $s_2=0$, nên chỉ còn một lần xử lý với thời gian trung bình $E[s_1] = 1/\mu$):
+
+\begin{table}[ht]
+\centering\small
+\caption{Cấu hình của Server LP tương ứng 6 mô hình hàng đợi (dùng cho verification ở mục~\ref{sec:verif}).}\label{tab:saumohinh}
+\begin{tabular}{@{}l l@{}}
+\toprule
+\textbf{Mô hình} & \textbf{Cấu hình (cơ chế KT, $d=0$, $s_2=0$)} \\
+\midrule
+M/M/1     & $c=T=1$, $K$ rất lớn \\
+M/M/1/K   & $c=T=1$, $K$ hữu hạn \\
+M/M/c     & $T=c$, $K$ rất lớn \\
+M/M/c/K   & $T=c$, $K$ hữu hạn ($K \ge c$) \\
+M/M/$n$/$n$ (Erlang loss) & $c=T=K=n$ \\
+M/M/$\infty$ & $c=T=K$, đủ lớn để không bao giờ đầy \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Chọn KT với $c=T$ là có chủ đích: khi $T=c$ thì mọi request có luồng đều có ngay một nhân, nên server đúng là $c$ máy phục vụ giống nhau và $K$ đếm cả request chờ lẫn đang phục vụ, đúng quy ước của Kendall. Khi \emph{có} I/O, mô hình là một mạng hàng đợi hai trạm: trạm CPU ($c$ nhân, mỗi request ghé hai lần) và trạm I/O không bao giờ xếp hàng, chính là một hàng đợi M/M/$\infty$ (đề, mục 2.2, trang 2). Như vậy hàng đợi chỉ là nền để kiểm tra; đề tài là cách ba cơ chế xử lý bất đồng bộ.
+
+\subsection{Lần theo tay một dãy request}\label{sec:mohinh:tay}
+Để chắc luật ở mục~\ref{sec:mohinh:luat} không mâu thuẫn, ta lần theo ví dụ nhỏ có số cố định (không ngẫu nhiên): $s_1 = s_2 = 2$, $d = 5$ (ms), $K = 3$; với VT và KT có $c=2$; KT có $T=2$. Bốn request đến lúc $0$, $1$, $2{,}5$ và $3$ ms. Bảng~\ref{tab:tay} là kết quả (giải bằng tay, sau đó đối chiếu với mô phỏng tham chiếu ở mục~\ref{sec:verif}).
+
+\begin{table}[ht]
+\centering\small
+\caption{Mốc thời gian (ms) của từng request. ``chờ'' là thời gian đứng trong hàng chờ nhân hoặc hàng chờ luồng.}\label{tab:tay}
+\begin{tabularx}{\textwidth}{@{}l l Y r@{}}
+\toprule
+\textbf{Cơ chế} & \textbf{Request} & \textbf{Diễn biến} & $r$ \\
+\midrule
+EL ($c=1$) & 1 & đến 0; xử lý 1: 0--2; I/O: 2--7; xử lý 2: 7--9; \texttt{RESPONSE} 9 & 9 \\
+ & 2 & đến 1; chờ nhân 1--2; xử lý 1: 2--4; I/O: 4--9; xử lý 2: 9--11; \texttt{RESPONSE} 11 & 10 \\
+ & 3 & đến 2,5; chờ nhân 2,5--4; xử lý 1: 4--6; I/O: 6--11; xử lý 2: 11--13; \texttt{RESPONSE} 13 & 10,5 \\
+ & 4 & đến 3 lúc $n=3=K$: \texttt{REJECT} & -- \\
+\addlinespace
+VT ($c=2$) & 1 & xử lý 1: 0--2; I/O: 2--7; xử lý 2: 7--9 & 9 \\
+ & 2 & đến 1; xử lý 1: 1--3; I/O: 3--8; xử lý 2: 8--10 & 9 \\
+ & 3 & đến 2,5; xử lý 1: 2,5--4,5; I/O: 4,5--9,5; xử lý 2: 9,5--11,5 & 9 \\
+ & 4 & đến 3: \texttt{REJECT} & -- \\
+\addlinespace
+KT ($c=T=2$) & 1 & như VT & 9 \\
+ & 2 & như VT & 9 \\
+ & 3 & đến 2,5; \textbf{chờ luồng 2,5--9} (hai luồng bị request 1, 2 giữ, kể cả lúc chúng chờ I/O); xử lý 1: 9--11; I/O: 11--16; xử lý 2: 16--18 & 15,5 \\
+ & 4 & đến 3 lúc $n=3=K$ (request 3 đang chờ luồng cũng được đếm): \texttt{REJECT} & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Trung bình $E[r]$: EL $=9{,}83$ ms, VT $=9$ ms, KT $=11{,}17$ ms. Tổng thời gian chờ nhân của từng request ($w_{\text{nhân}}$, cộng cả hai lần chờ): EL là $0$; $1$; $1{,}5$ ms cho request 1, 2, 3 (trung bình $0{,}83$ ms), VT và KT là $0$. Thời gian chờ luồng $w_{\text{luồng}}$: chỉ request 3 của KT, $6{,}5$ ms (trung bình $2{,}17$ ms trên 3 request). Cùng một dãy đến mà request 3 đợi nhân ở EL (một nhân), không đợi gì ở VT, và đợi luồng ở KT dù nhân còn rảnh. Các chỗ hai sự kiện trùng mốc (ví dụ \texttt{REQUEST} 4 và \texttt{CPU\_DONE} của request 2 cùng lúc 3 ms) không làm thay đổi kết quả: đã thử cả hai thứ tự xử lý trong mô phỏng tham chiếu, kết quả như nhau.

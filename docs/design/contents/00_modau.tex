@@ -1,0 +1,86 @@
+% Mở đầu: không có \section vì main.tex đã có \section*{Mở đầu}.
+\section*{Mở đầu}
+\phantomsection
+\addcontentsline{toc}{section}{Mở đầu}
+Báo cáo này là bản thiết kế (Phase 1) của bài tập lớn môn Đánh giá hiệu năng hệ thống. Trong báo cáo, ``đề'' là đề bài tập lớn~\cite{de_btl}; ``slide'' là các slide của môn học (pe1, pe2,...). Khi dẫn hai nguồn này, báo cáo ghi mục và trang ngay trong câu, ví dụ (đề, mục 1, tr.~2).
+
+\subsection*{Đề yêu cầu gì}
+
+Mục tiêu của đề là ``develop a discrete-event simulation application for modeling and evaluating systems involving asynchronous communication and operations'' (xây dựng một ứng dụng mô phỏng sự kiện rời rạc để mô hình hóa và đánh giá các hệ thống có giao tiếp và thao tác bất đồng bộ) (đề, tr.~1). Đề cũng yêu cầu ánh xạ các tham số của giao tiếp non-blocking ngoài đời sang tham số của hệ thống hàng đợi, rồi thiết kế thí nghiệm mô phỏng để phân tích hành vi của hệ thống (đề, tr.~1).
+
+Bài làm theo ba phase (đề, mục 5.2, tr.~9):
+\begin{itemize}
+  \item Phase 1, thiết kế hệ thống: đặc tả hệ thống cần đánh giá. Đây là báo cáo này.
+  \item Phase 2, hiện thực: dựng mô hình trên công cụ mô phỏng, chạy thí nghiệm và đánh giá.
+  \item Phase 3, đánh giá chéo: các nhóm kiểm tra verification và kết quả của nhau.
+\end{itemize}
+
+\subsection*{Bài làm gì}
+
+Nhóm đánh giá một server nhận request theo kiểu non-blocking, với ba cách xử lý request: event loop (EL), multi kernel thread (KT) và multi virtual thread (VT). Mục tiêu và câu hỏi đánh giá nằm ở mục 1; ba cơ chế được mô tả ở mục 2.
+
+Báo cáo tách rõ ba thứ dễ bị lẫn với nhau:
+\begin{itemize}
+  \item \textbf{Hệ thống thật}: các runtime chạy server ngoài đời, như Node.js, Tomcat, Java virtual thread (mục 2).
+  \item \textbf{Công cụ}: bộ mô phỏng bkitevsim mà đề cung cấp (đề, tr.~11--27). Công cụ được viết bằng thư viện asyncio của Python, nhưng đó chỉ là cách cài đặt công cụ, không phải thứ được đánh giá (mục 8).
+  \item \textbf{Mô hình}: phần nhóm tự dựng trên công cụ để mô phỏng lại hệ thống thật. Trong mô hình, luồng và nhân CPU chỉ là con số đếm, thời gian là mốc thời gian của sự kiện (mục 3).
+\end{itemize}
+Đánh giá nghĩa là so các cấu hình của mô hình với nhau. So mô hình với hệ thống thật là việc của validation (mục 11).
+
+\subsection*{Cấu trúc báo cáo}
+
+Đề đưa ra quy trình đánh giá hiệu năng gồm 10 bước (đề, mục 1, tr.~2). Phase 1 làm bước 1 đến bước 7; bước 8 đến bước 10 (thiết kế thí nghiệm, phân tích dữ liệu, trình bày kết quả) làm ở Phase 2. Bảng~\ref{tab:modau_buoc} cho biết mỗi bước nằm ở mục nào. Các mục còn lại mô tả hệ thống, mô hình và cách kiểm tra mô hình.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\caption{Các bước của đề và mục tương ứng trong báo cáo}
+\label{tab:modau_buoc}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{5.6cm}|>{\raggedright\arraybackslash}X|}
+\hline
+\textbf{Bước (đề, mục 1, tr.~2)} & \textbf{Mục trong báo cáo} \\
+\hline
+1. Xác định mục tiêu và ranh giới & Mục 1. Mục tiêu và ranh giới hệ thống \\
+\hline
+2. Xác định dịch vụ và kết cục & Mục 4. Dịch vụ và kết cục \\
+\hline
+3. Chọn metric & Mục 5. Metric \\
+\hline
+4. Liệt kê tham số & Mục 6. Tham số \\
+\hline
+5. Chọn factor & Mục 7. Factor \\
+\hline
+6. Chọn kỹ thuật đánh giá & Mục 8. Kỹ thuật đánh giá \\
+\hline
+7. Chọn workload & Mục 9. Workload \\
+\hline
+8--10. Thiết kế thí nghiệm, phân tích, trình bày & Phase 2 \\
+\hline
+Không thuộc một bước riêng & Mục 2. Hệ thống thật; mục 3. Mô hình mô phỏng; mục 10. Verification; mục 11. Validation; mục 12. Giả định và quy ước; mục 13. So sánh hệ thống thật và mô hình \\
+\hline
+\end{tabularx}
+\end{table}
+
+Đề yêu cầu báo cáo Phase 1 có ba nội dung (đề, mục 6.1, tr.~9). Bảng~\ref{tab:modau_noidung} chỉ ra mỗi nội dung nằm ở đâu.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\caption{Ba nội dung bắt buộc của Phase 1}
+\label{tab:modau_noidung}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{5.6cm}|>{\raggedright\arraybackslash}X|}
+\hline
+\textbf{Nội dung (đề, mục 6.1, tr.~9)} & \textbf{Mục trong báo cáo} \\
+\hline
+Project specification (đặc tả dự án) & Mục 1--4, 8, 9; kiểm tra mô hình ở mục 10--13 \\
+\hline
+Performance metrics (metric hiệu năng) & Mục 5 \\
+\hline
+System factors and study parameters (factor và tham số) & Mục 6, 7 \\
+\hline
+\end{tabularx}
+\end{table}
+
+Đơn vị thời gian trong cả báo cáo là ms. Ký hiệu lấy theo slide pe4 khi slide có; ký hiệu do nhóm đặt được giải thích ở chỗ dùng đầu tiên. Câu tiếng Anh trích từ đề, slide và tài liệu đều có bản dịch đi kèm.

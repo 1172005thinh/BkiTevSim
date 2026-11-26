@@ -1,0 +1,53 @@
+\section{Dịch vụ và kết cục}
+\label{sec:dichvu}
+
+Đây là bước 2 của đề: ``Identify services and outcomes: Specify the services provided and their possible outcomes'' (xác định dịch vụ và kết cục: nêu các dịch vụ hệ thống cung cấp và các kết cục có thể có) (đề, mục 1, tr.~2). Slide PE2 nhấn mạnh phải liệt kê mọi kết cục có thể có của mỗi dịch vụ, vì danh sách này giúp chọn đúng metric và workload (tr.~19--21). Slide pe3 nêu đường đi: từ dịch vụ, liệt kê kết cục của từng dịch vụ, rồi chọn metric cho từng kết cục (tr.~8).
+
+\subsection{Dịch vụ}
+\label{sec:dichvu_dichvu}
+
+Server có một dịch vụ: nhận một request, xử lý nó và trả kết quả cho client. Mỗi request đi qua ba bước: xử lý lần 1, chờ I/O, xử lý lần 2. Nếu viết bằng một hàm async, xử lý lần 1 là đoạn code trước \texttt{await}, chờ I/O là dòng \texttt{await}, xử lý lần 2 là đoạn code sau \texttt{await}. Hai lần xử lý chạy trên cùng bộ nhân CPU của server.
+
+Dịch vụ này có đủ các đặc điểm của hệ thống non-blocking mà đề mô tả ở mục 4 (tr.~5 và 7):
+\begin{itemize}
+  \item Client gửi request rồi làm việc khác, không đứng chờ: bên gửi ``initiates a non-blocking send and proceeds with other eligible work'' (gửi kiểu non-blocking rồi làm tiếp việc khác).
+  \item Request chưa xử lý được thì nằm trong bộ đệm của server, tối đa $K$ request.
+  \item Việc nhận request tách khỏi việc xử lý: request vào hàng chờ, khi có luồng hoặc nhân rảnh mới được xử lý. Hàng chờ giữ đúng thứ tự đến.
+  \item Khi I/O xong, server được báo và cho đúng request đó chạy tiếp phần xử lý lần 2. Đây là việc ``resumes the corresponding waiting tasks'' (cho đúng tác vụ đang chờ chạy tiếp) trong đề.
+\end{itemize}
+Ba cơ chế cùng cung cấp dịch vụ này. Chúng chỉ khác nhau ở cách dùng luồng và nhân CPU (mục 2).
+
+\subsection{Kết cục}
+\label{sec:dichvu_ketcuc}
+
+Slide pe3 chia kết cục của một dịch vụ thành ba nhóm: làm đúng (done correctly), làm sai (done incorrectly) và không làm được (cannot do) (tr.~9). Slide PE2 cũng liệt kê ba khả năng tương tự: trả lời đúng, trả lời sai, hoặc không trả lời (tr.~20). Bảng~\ref{tab:ketcuc} liệt kê mọi kết cục nhóm tìm được của dịch vụ trên.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\caption{Kết cục của dịch vụ}
+\label{tab:ketcuc}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{2.6cm}|}
+\hline
+\textbf{Kết cục} & \textbf{Khi nào xảy ra} & \textbf{Nhóm theo slide} & \textbf{Trong mô hình} & \textbf{Metric (mục 5)} \\
+\hline
+Hoàn tất & Xong xử lý lần 2, client nhận được kết quả & Làm đúng & Có (sự kiện \texttt{RESPONSE}) & $X$, $r$, $r_{95}$, $U$ \\
+\hline
+Bị từ chối & Request đến khi server đã có $K$ request & Không làm & Có (sự kiện \texttt{REJECT}) & $P_{\mathrm{rej}}$ \\
+\hline
+Quá hạn & Client thôi chờ vì kết quả đến quá lâu & Không làm (phía client) & Không & Đếm sau từ $r$ nếu cần \\
+\hline
+Lỗi I/O & Database hoặc dịch vụ phía sau báo lỗi, mất kết nối & Làm sai & Không & -- \\
+\hline
+Server ngừng chạy & Server bị sập hoặc khởi động lại & Không làm & Không & -- \\
+\hline
+\end{tabularx}
+\end{table}
+
+Ba kết cục cuối không đưa vào mô hình, vì các lý do sau.
+\begin{itemize}
+  \item \textbf{Quá hạn.} Mô hình ghi lại $r$ của mọi request hoàn tất. Nếu cần biết bao nhiêu request vượt một ngưỡng thời gian nào đó, có thể đếm từ các giá trị $r$ này, không cần thêm sự kiện. Mô hình giả định client không hủy request đã gửi (mục 12).
+  \item \textbf{Lỗi I/O.} Khi nêu các câu hỏi hiệu năng của hàng đợi M/M/1, slide pe4 ghi: ``None of done incorrectly outcomes are investigated to produce metrics'' (không xét kết cục làm sai nào để tạo metric) (tr.~18). Nhóm làm giống vậy: mục tiêu ở mục 1 là so tốc độ và khả năng phục vụ của ba cơ chế, không phải so độ tin cậy. Mô hình giả định I/O luôn thành công (mục 12).
+  \item \textbf{Server ngừng chạy.} Kết cục này thuộc về độ sẵn sàng (availability), đo bằng thời gian trung bình tới lúc hỏng và thời gian trung bình để sửa (slide pe3, tr.~30). Hai câu hỏi ở mục 1 không hỏi về độ sẵn sàng, nên kết cục này nằm ngoài bài.
+\end{itemize}

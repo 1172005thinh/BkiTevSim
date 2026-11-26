@@ -1,0 +1,166 @@
+% ============================================================
+% 10_verification.tex  --  Muc 10: Verification   (Goi B, viec B5)
+% Goi can: booktabs, tabularx, amsmath.
+% Phase 1 = thiet ke: chi co cong thuc, so ky vong tinh bang cong thuc/tay va ke hoach kiem. KHONG co so do tu mo phong.
+% ============================================================
+\section{Verification: kiểm tra mô phỏng chạy đúng}\label{sec:verif}
+
+Đề (mục 5.1, câu này nằm ở trang 9): \emph{``Are we building the system right?''} (có đang xây hệ thống đúng cách không). Verification trả lời câu hỏi này cho \emph{mô hình} so với \emph{ý định thiết kế}: mô phỏng có thực hiện đúng các luật ở mục~\ref{sec:mohinh} hay không. Nó khác validation (mục~\ref{sec:validation}), là so với hệ thống thật.
+
+\paragraph{Các số trong mục này từ đâu ra.} Ở Phase 1 nhóm chỉ thiết kế, chưa chạy \texttt{bkitevsim}. Mọi con số ở mục này là số kỳ vọng tính bằng công thức hoặc bằng tay; Phase 2 chạy \texttt{bkitevsim} rồi so với các số này theo tiêu chí ở mục~\ref{sec:verif:tieuchi}. Ngoài ra nhóm có viết một \emph{mô phỏng tham chiếu}: một chương trình mô phỏng nhỏ bằng Python, độc lập với \texttt{bkitevsim}, cài đúng các luật ở mục~\ref{sec:mohinh}. Chương trình này chỉ dùng để thử lại bảng lần theo tay (mục~\ref{sec:mohinh:tay}) và xem trước các mức factor (mục~\ref{sec:factor:xem} và~\ref{sec:factor:nhay}); kết quả của nó không phải kết quả nghiên cứu. Mục này không chứng minh mô hình giống hệ thống thật (đó là việc của mục~\ref{sec:validation}).
+
+\subsection{Công thức dùng để tính trước}\label{sec:verif:congthuc}
+Đặt $a = \lambda/\mu$ với $\mu = 1/E[s_1]$ (khi không có I/O). Với M/M/$c$/$K$ ($K$ là tổng số trong hệ thống, đúng quy ước ở mục~\ref{sec:giadinh}, G1), xác suất có $n$ request là
+\[
+p_n = p_0\,\frac{a^n}{n!}\ (0\le n\le c),\qquad p_n = p_0\,\frac{a^c}{c!}\Big(\frac{a}{c}\Big)^{n-c}\ (c\le n\le K),
+\]
+với $p_0$ chọn để $\sum_k p_k = 1$ (công thức của quá trình sinh--tử, slide pe4, tr.~32, với tốc độ đến $\lambda_n = \lambda$ khi $n < K$ và tốc độ phục vụ $\mu_n = \min(n, c)\,\mu$; trường hợp $K$ không giới hạn là M/M/$c$ ở tr.~66--67). Từ đó: $P_{\text{rej}} = p_K$; $X = \lambda\,(1-p_K)$; $E[n] = \sum_k k\,p_k$; $E[r] = E[n]/X$ (luật Little, slide \texttt{pe4} trang 23--25, 40); $U = \tfrac{1}{c}\sum_k \min(k,c)\,p_k$; $E[n_q] = \sum_{k>c}(k-c)\,p_k$. Các trường hợp riêng: M/M/$n$/$n$ là công thức Erlang~B ($P_{\text{rej}} = p_n$); M/M/$c$ ($K\to\infty$, $a<c$) là công thức Erlang~C; M/M/$\infty$ có $E[n] = a$ và $E[r] = 1/\mu$ (không có hàng chờ).
+
+Khi \emph{có} I/O, $s_1$, $s_2$, $d$ đều có phân phối mũ, $E[s_1]=E[s_2]=E[s]$ và $K$ rất lớn: mô hình là mạng hai trạm (request đến từ ngoài, qua hai trạm rồi ra khỏi hệ), và nhóm tính số kỳ vọng theo định lý Jackson (slide pe5, tr.~14--17). Slide phát biểu định lý cho mạng gồm các trạm M/M/1, trong đó request rời một trạm thì đi tiếp theo xác suất; mô hình của nhóm có trạm M/M/$c$ và request đi cố định CPU $\to$ I/O $\to$ CPU. Vì vậy các số dưới đây là số kỳ vọng cần kiểm, chưa phải kết quả đã chứng minh; Phase 2 so chúng với kết quả chạy theo tiêu chí 1 ở mục~\ref{sec:verif:tieuchi}. Trạm CPU là M/M/$c$ với tốc độ đến $2\lambda$ (mỗi request ghé hai lần) và thời gian phục vụ trung bình $E[s]$; trạm I/O là M/M/$\infty$ với $E[n_{\text{io}}] = \lambda E[d]$. Do đó
+\[
+E[n] = E[n_{\text{cpu}}] + \lambda E[d],\qquad E[r] = E[n]/\lambda,\qquad U = 2\lambda E[s]/c.
+\]
+Với EL ($c=1$, $\rho = 2\lambda E[s]$): $E[n_{\text{cpu}}] = \rho/(1-\rho)$ và $E[n_{q,\text{nhân}}] = \rho^2/(1-\rho)$. Với $c>1$ dùng công thức Erlang~C cho $E[n_{\text{cpu}}]$ và $E[n_{q,\text{nhân}}]$. Ví dụ tính tay cho C6a ở các bảng~\ref{tab:verifa}, \ref{tab:verifb}, \ref{tab:verifc}: $\lambda = 0{,}08$, $E[s]=5$, $E[d]=40$ cho $\rho = 0{,}8$, $E[n_{\text{cpu}}] = 4$, $E[n_{\text{io}}] = 3{,}2$, $E[n] = 7{,}2$, $E[r] = 90$ ms.
+
+\subsection{Các trường hợp quy về 6 mô hình hàng đợi}\label{sec:verif:truonghop}
+\begin{table}[ht]
+\centering\small
+\caption{Trường hợp kiểm. Thời gian phục vụ trung bình $E[s_1] = 10$ ms ở C1--C5 (và $E[s_2]=E[d]=0$); C6 dùng $E[s_1]=E[s_2]=5$, $E[d]=40$ ms. Cơ chế KT trừ khi ghi khác.}\label{tab:truonghop}
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+\textbf{Mã} & \textbf{Mô hình ứng với} & \textbf{Cấu hình} \\
+\midrule
+C1 & M/M/1/K & $c=T=1$, $K=5$, $\lambda=0{,}08$ ($\rho = 0{,}8$) \\
+C2 & M/M/$c$/$K$ & $c=T=2$, $K=6$, $\lambda=0{,}16$ ($\rho = 0{,}8$) \\
+C3 & M/M/$n$/$n$ (Erlang~B) & $c=T=K=4$, $\lambda=0{,}30$ ($a=3$) \\
+C4 & M/M/$c$ & $c=T=4$, $K=2000$, $\lambda=0{,}32$ ($\rho = 0{,}8$) \\
+C5 & M/M/$\infty$ & $c=T=K=200$, $\lambda=0{,}2$ ($a=2$) \\
+C6a & mạng 2 trạm, trạm CPU M/M/1 & EL, $K=5000$, $\lambda=0{,}08$ \\
+C6b & trạm CPU M/M/4 & VT, $c=4$, $K=5000$, $\lambda=0{,}30$ \\
+C6c & như C6b & KT, $c=4$, $T=1000$, $K=5000$, $\lambda=0{,}30$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[ht]
+\centering\small
+\caption{Số kỳ vọng tính bằng công thức ở mục~\ref{sec:verif:congthuc}: M/M/1/K, M/M/$c$/$K$, Erlang~B (C1 đến C3). Đơn vị: $X$ tính bằng request/ms; $E[r]$ tính bằng ms; $E[n]$, $E[n_q]$ tính bằng request; $P_{\mathrm{rej}}$ và $U$ không có đơn vị.}\label{tab:verifa}
+\begin{tabular}{@{}l l r@{}}
+\toprule
+\textbf{Mã} & \textbf{Metric} & \textbf{Kỳ vọng} \\
+\midrule
+C1 & $P_{\mathrm{rej}}$ & 0,08882 \\
+ & $X$ & 0,07289 \\
+ & $E[n]$ & 1,868 \\
+ & $E[r]$ & 25,63 \\
+ & $U$ & 0,7289 \\
+ & $E[n_{q}]$ & 1,139 \\
+C2 & $P_{\mathrm{rej}}$ & 0,07595 \\
+ & $X$ & 0,1478 \\
+ & $E[n]$ & 2,453 \\
+ & $E[r]$ & 16,59 \\
+ & $U$ & 0,7392 \\
+ & $E[n_{q}]$ & 0,9743 \\
+C3 & $P_{\mathrm{rej}}$ & 0,2061 \\
+ & $X$ & 0,2382 \\
+ & $E[n]$ & 2,382 \\
+ & $E[r]$ & 10 \\
+ & $U$ & 0,5954 \\
+ & $E[n_{q}]$ & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering\small
+\caption{Số kỳ vọng: M/M/$c$ và M/M/$\infty$ (C4, C5). Đơn vị: $E[r]$ tính bằng ms; $E[n]$, $E[n_q]$ tính bằng request; $U$ không có đơn vị.}\label{tab:verifb}
+\begin{tabular}{@{}l l r@{}}
+\toprule
+\textbf{Mã} & \textbf{Metric} & \textbf{Kỳ vọng} \\
+\midrule
+C4 & $E[n]$ & 5,586 \\
+ & $E[r]$ & 17,46 \\
+ & $E[n_{q}]$ & 2,386 \\
+ & $U$ & 0,8 \\
+C5 & $E[n]$ & 2 \\
+ & $E[r]$ & 10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering\small
+\caption{Số kỳ vọng: mạng hai trạm có I/O (C6a đến C6c). Đơn vị: $E[r]$ tính bằng ms; $E[n]$, $E[n_{q,\text{nhân}}]$, $E[n_{\text{io}}]$ tính bằng request; $U$ không có đơn vị.}\label{tab:verifc}
+\begin{tabular}{@{}l l r@{}}
+\toprule
+\textbf{Mã} & \textbf{Metric} & \textbf{Kỳ vọng} \\
+\midrule
+C6a & $U$ & 0,8 \\
+ & $E[n]$ & 7,2 \\
+ & $E[r]$ & 90 \\
+ & $E[n_{q,\text{nhân}}]$ & 3,2 \\
+ & $E[n_{\text{io}}]$ & 3,2 \\
+C6b & $U$ & 0,75 \\
+ & $E[n]$ & 16,53 \\
+ & $E[r]$ & 55,09 \\
+ & $E[n_{q,\text{nhân}}]$ & 1,528 \\
+ & $E[n_{\text{io}}]$ & 12 \\
+C6c & $U$ & 0,75 \\
+ & $E[n]$ & 16,53 \\
+ & $E[r]$ & 55,09 \\
+ & $E[n_{q,\text{nhân}}]$ & 1,528 \\
+ & $E[n_{\text{io}}]$ & 12 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Tốc độ tối đa của từng cơ chế}\label{sec:verif:toida}
+Khi tải vượt năng lực, thông lượng không tăng nữa và bằng tốc độ tối đa. Mỗi request cần $E[s_1]+E[s_2]$ ms nhân và giữ luồng (KT) ít nhất $E[s_1]+E[d]+E[s_2]$ ms, nên
+\begin{align*}
+X_{\max}^{\text{EL}} &= \frac{1}{E[s_1]+E[s_2]},\\
+X_{\max}^{\text{VT}} &= \frac{c}{E[s_1]+E[s_2]},\\
+X_{\max}^{\text{KT}} &= \min\Big(\frac{c}{E[s_1]+E[s_2]},\ \frac{T}{E[s_1]+E[d]+E[s_2]}\Big).
+\end{align*}
+EL chỉ có một nhân, nên không hơn $1/(E[s_1]+E[s_2])$ dù chờ I/O bao lâu. KT bị chặn thêm bởi luồng: mỗi luồng bị giữ suốt cả lần chờ I/O (luật Little cho tập luồng). Phase 2 kiểm các công thức này ở chế độ quá tải (tải vượt xa $X_{\max}$, để $X$ chạm trần). Ca thử đề xuất: $c=4$, $E[s_1]=E[s_2]=5$ ms, $K=200$, $\lambda=1$ request/ms, và $T=32$ để ràng buộc luồng xuất hiện ở $E[d]=190$ (với $T=200$ của mục~\ref{sec:thamso}, ràng buộc này chỉ xuất hiện khi $E[d]$ lớn hơn nhiều). Bảng~\ref{tab:toida} là số kỳ vọng tính từ công thức.
+
+\begin{table}[ht]
+\centering\small
+\caption{Số kỳ vọng $X_{\max}$ (request/ms) và mức bận nhân $U$ của ca thử trên.}\label{tab:toida}
+\begin{tabular}{@{}r l r r@{}}
+\toprule
+$E[d]$ (ms) & Cơ chế & $X_{\max}$ & $U$ \\
+\midrule
+10 & EL & 0,1 & 1 \\
+10 & KT & 0,4 & 1 \\
+10 & VT & 0,4 & 1 \\
+40 & EL & 0,1 & 1 \\
+40 & KT & 0,4 & 1 \\
+40 & VT & 0,4 & 1 \\
+190 & EL & 0,1 & 1 \\
+190 & KT & 0,16 & 0,4 \\
+190 & VT & 0,4 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Dòng $E[d]=190$ của KT là chỗ cần kiểm: $T/(E[s_1]+E[d]+E[s_2]) = 32/200 = 0{,}16$ thấp hơn trần của nhân ($0{,}4$), nên $U = 0{,}16/0{,}4 = 0{,}4$: nhân rảnh $60\%$ trong khi request bị từ chối vì hết luồng. Nếu \texttt{bkitevsim} cho $X$ gần $0{,}4$ ở dòng này thì luật giữ luồng của KT bị cài sai.
+
+\subsection{Các phép kiểm còn lại}\label{sec:verif:khac}
+\paragraph{(a) Đếm khớp số request.} Ở mọi thời điểm, số đã gửi bằng số xong, cộng số bị từ chối, cộng số còn trong server (chạy từ thời điểm 0, không bỏ đoạn đầu). Trong server còn có đẳng thức $n = b + |\text{hàng chờ nhân}| + |\text{hàng chờ luồng}| + n_{\text{io}}$ (mục~\ref{sec:mohinh:state}).
+Phép kiểm chạy ở nhiều tải (nhẹ, vừa, quá tải) cho cả ba cơ chế, trong đó có ca có request bị từ chối và ca còn request dang dở khi hết giờ. Kỳ vọng: đẳng thức đúng \emph{chính xác}, không có sai số.
+
+\paragraph{(b) Luật Little.} Số request trung bình trong server $E[n]$ bằng thông lượng nhân thời gian đáp ứng, $E[n] = X\,E[r]$ (slide \texttt{pe4}, trang 23--25, 40). Phase 2 tính tỉ số $E[n]/(X\,E[r])$ ở ít nhất ba ca (EL tải nhẹ, VT và KT tải vừa, $K$ lớn); kỳ vọng tỉ số bằng $1$ trong phạm vi sai số mục~\ref{sec:verif:tieuchi}.
+
+\paragraph{(c) Hai cơ chế phải trùng nhau ở những chỗ luật nói chúng trùng.} (i) EL giống hệt VT khi $c=1$; (ii) KT giống hệt VT khi $T \ge K$ (không bao giờ hết luồng). Dùng cùng hạt giống, các số $X$, $E[r]$, $P_{\text{rej}}$, $U$, $E[n]$ phải trùng nhau đến sai số làm tròn của máy. Đây là phép kiểm mạnh vì nó bắt lỗi ở phần luật dành riêng cho từng cơ chế, mà công thức không bắt được.
+
+\paragraph{(d) Lần theo tay.} Bảng~\ref{tab:tay} ở mục~\ref{sec:mohinh:tay} được giải bằng tay (không dùng chương trình): $E[r]$ trung bình $9{,}8333$ (EL), $9$ (VT), $11{,}1667$ (KT); mỗi cơ chế có đúng $1$ request bị từ chối và $3$ request xong; tổng thời gian chờ nhân của từng request ($w_{\text{nhân}}$, cộng cả hai lần chờ) trung bình là $0{,}83$ ms ở EL (các request: $0$; $1$; $1{,}5$) và $0$ ở VT, KT; thời gian chờ luồng ($w_{\text{luồng}}$) trung bình của KT là $2{,}17$ ms ($6{,}5$ ms của request 3, chia cho 3 request). Phase 2 chạy đúng dãy này trên \texttt{bkitevsim} (có arrival cố định) và so từng mốc thời gian; kết quả không được phụ thuộc thứ tự xử lý các sự kiện trùng mốc.
+
+\subsection{Tiêu chí đạt khi chạy trên \texttt{bkitevsim} (Phase 2)}\label{sec:verif:tieuchi}
+\begin{enumerate}
+  \item C1--C6 (các bảng~\ref{tab:verifa}, \ref{tab:verifb}, \ref{tab:verifc}): với 30 lần lặp, số kỳ vọng nằm trong khoảng tin cậy $95\%$. Nếu một phép so nằm ngoài, chạy lại với hạt giống khác; chỉ coi là lỗi khi lệch lặp lại, hoặc khi cả nhóm metric của một ca cùng lệch một hướng và lệch lớn hơn $1\%$ số kỳ vọng.
+  \item Đếm khớp số request: đúng \emph{chính xác} (không có sai số).
+  \item $E[n]/(X\,E[r])$ trong khoảng $1 \pm 0{,}001$.
+  \item Phép kiểm (c): khớp đến sai số làm tròn.
+  \item Tốc độ tối đa: sai lệch dưới $2\%$ so với $X_{\max}$ (ngưỡng $2\%$ là giả định của nhóm, chừa chỗ cho nhiễu của một lần chạy; chốt lại ở Phase 2).
+  \item Hai dispatcher của \texttt{bkitevsim} (tập trung và phân tán) cho cùng kết quả với cùng hạt giống; nếu khác, tìm nguyên nhân ở cách xử lý hai sự kiện trùng mốc thời gian (mục~\ref{sec:giadinh}, G9).
+  \item Sự kiện lấy ra khỏi \texttt{LadderQueue} luôn có mốc thời gian không giảm; đặt \texttt{bucket\_\allowbreak width} sao cho $1024 \times \texttt{bucket\_\allowbreak width} \ge \texttt{end\_time}$ (mục~\ref{sec:giadinh}, G17).
+\end{enumerate}

@@ -1,0 +1,68 @@
+% ============================================================
+% 12_giadinh.tex  --  Muc 12: Gia dinh va quy uoc   (Goi B, viec B6)
+% Goi can: booktabs, tabularx.
+% Ma G1..G21 duoc cac muc 3, 6, 7, 9, 10 tham chieu; khong doi so thu tu.
+% ============================================================
+\section{Giả định và quy ước}\label{sec:giadinh}
+
+Mục này gom mọi chỗ nhóm \emph{tự quyết} thay vì lấy từ đề. Yêu cầu của đề (có trích trang) nằm ở các mục khác; mục này chỉ chứa lựa chọn của nhóm, mỗi dòng có căn cứ và ảnh hưởng tới kết quả. ``Loại'': Q là quy ước (cách hiểu, đặt tên), G là giả định có thể khác hệ thống thật.
+
+\begin{table}[ht]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{Giả định và quy ước (G1 đến G8).}\label{tab:giadinha}
+\begin{tabularx}{\textwidth}{@{}l l Y Y Y@{}}
+\toprule
+\textbf{Mã} & \textbf{Loại} & \textbf{Nội dung} & \textbf{Căn cứ} & \textbf{Ảnh hưởng tới kết quả} \\
+\midrule
+G1 & Q & $K$ là tổng số request trong server, tính cả đang chạy, chờ nhân, chờ luồng, chờ I/O & Quy ước của nhóm; khớp nghĩa $K$ của đề (mục 2.1, trang 2) & $P_{\mathrm{rej}}$ phụ thuộc cách đếm; với cách đếm này request chờ luồng của KT cũng chiếm chỗ trong $K$ (mục~\ref{sec:mohinh:tay}) \\
+G2 & Q & Mô hình chỉ dùng thời gian mô phỏng; không dùng luồng thật, giờ thật hay \texttt{asyncio.sleep} để biểu diễn thời gian & Đề mục 3, trang 4: sự kiện là thông điệp có mốc thời gian (\emph{``timestamped message''}) & Kết quả không phụ thuộc máy chạy, tái lập được với cùng hạt giống \\
+G3 & G & Hàng chờ nhân và hàng chờ luồng theo thứ tự ai đến trước làm trước (FIFO); lần xử lý đang chạy thì chạy xong mới đổi (không ngắt) & Lựa chọn của nhóm; đơn giản nhất, đủ cho ba cơ chế & Hệ thống thật có thể luân phiên cắt thời gian CPU giữa các luồng, ảnh hưởng chủ yếu $r_{95}$ của KT; mức ảnh hưởng chưa ước lượng (chưa có nguồn) \\
+G4 & G & I/O nằm ngoài ranh giới; mỗi lần I/O chỉ tốn thời gian $d$, không xếp hàng, luôn thành công & Lựa chọn của nhóm: lỗi I/O ảnh hưởng như nhau tới cả 3 cơ chế nên không giúp trả lời câu hỏi chính. Slide pe4 trang 18: \emph{``None of done incorrectly outcomes are investigated to produce metrics''} (không xét kết cục ``làm sai'' khi lập metric) & I/O thật có thể nghẽn khi tải cao, làm $d$ tăng; mô hình bỏ qua nên $r$ ở tải cao có thể nhỏ hơn thật, như nhau cho cả ba cơ chế \\
+G5 & G & Client không hủy request đã gửi; không có kết cục quá hạn & Lựa chọn của nhóm: nếu cần có thể đếm quá hạn sau từ $r$ đã ghi & Request bị bỏ giữa chừng ngoài đời vẫn chiếm tài nguyên; mô hình tính như xong bình thường \\
+G6 & G & Khoảng cách giữa các lần đến, $s_1$, $s_2$, $d$ đều theo phân phối mũ; đến theo quá trình Poisson & Cho phép đối chiếu công thức (mục~\ref{sec:verif}); không có nguồn đo thật & Hệ thống thật thường có thời gian xử lý ít biến thiên hơn hoặc nhiều đuôi dài hơn; kết quả tuyệt đối đổi, thứ tự các cơ chế khả năng ít đổi (chưa kiểm) \\
+G7 & G & Một lần chạy chỉ có một loại request & Giữ số factor nhỏ (mục~\ref{sec:workload:loai}) & Không thấy tương tác giữa request ngắn và request dài \\
+G8 & Q & Mỗi nguồn ngẫu nhiên (đến, $s_1$, $s_2$, $d$) có bộ sinh số riêng, hạt giống riêng; hạt giống khác nhau mỗi lần lặp & Lõi \texttt{bkitevsim} không có bộ sinh số hay hạt giống (kết quả đọc mã của nhóm) & Cần để kết quả tái lập được và để các lần lặp độc lập \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[ht]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{Giả định và quy ước (G9 đến G16).}\label{tab:giadinhb}
+\begin{tabularx}{\textwidth}{@{}l l Y Y Y@{}}
+\toprule
+\textbf{Mã} & \textbf{Loại} & \textbf{Nội dung} & \textbf{Căn cứ} & \textbf{Ảnh hưởng tới kết quả} \\
+\midrule
+G9 & G & Hai sự kiện cùng mốc thời gian được xử lý theo thứ tự được đưa vào hàng & Đọc mã \texttt{ladder\_queue.py}: cùng mốc thì lấy theo bộ đếm đưa vào hàng (đã thử một ví dụ nhỏ, đúng). Dispatcher phân tán chọn LP theo thứ tự đăng ký (ghi chú khi đọc mã; chưa thử), nên hai dispatcher có thể cho kết quả khác khi trùng mốc & Với thời gian liên tục (mũ), trùng mốc hầu như không xảy ra; ví dụ có số cố định ở mục~\ref{sec:mohinh:tay} không phụ thuộc thứ tự. Phase 2 kiểm bằng tiêu chí 6 ở mục~\ref{sec:verif:tieuchi} \\
+G10 & G & Hệ thống thật dùng Java 24 trở lên; mô hình không xét việc luồng ảo bị pin & JEP 491: thay đổi ở Java 24 \emph{``will eliminate nearly all cases of virtual threads being pinned''} (loại bỏ gần như mọi trường hợp luồng ảo bị pin) & Kết quả VT là trường hợp tốt nhất; với Java 21 có thể kém hơn \\
+G11 & G & Không tính chi phí đổi luồng của KT, không tính chi phí pin của VT & Quyết định của nhóm: mô hình không mô tả code nên không có chỗ tự nhiên để pin; chưa tìm được số có nguồn cho thời gian đổi luồng & KT và VT chỉ khác nhau khi $T$ cạn (mục~\ref{sec:factor:xem}); khác biệt do chi phí đổi luồng, nếu có, nằm ngoài mô hình \\
+G12 & G & Giá trị $c=4$, $K=1000$, $E[s_1]=E[s_2]=5$ ms do nhóm chọn; $T=200$ lấy từ Tomcat & Bảng~\ref{tab:hang}; không có nguồn đo cho các giá trị này & Đổi $c$ đổi trần của VT và KT; đổi $K$ đổi $P_{\mathrm{rej}}$ và $r$ khi quá tải (mục~\ref{sec:factor:xem}); đổi $T$ quyết định KT có cạn luồng không (mục~\ref{sec:factor:nhay}) \\
+G13 & G & Mức tải $\rho_1$ tính theo một nhân, $1/(E[s_1]+E[s_2])$, cho cả ba cơ chế & Mục~\ref{sec:factor:bang} & Giúp thấy EL chạm trần sớm; nếu muốn so cùng độ bận của nhân thì phải đổi $\lambda$ theo từng cơ chế \\
+G14 & G & Thời gian chạy $8\times10^5$ ms, bỏ $8\times10^4$ ms đầu, 30 lần lặp & Giá trị tạm, đủ cho mô phỏng tham chiếu (mục~\ref{sec:verif}); chưa tính cỡ mẫu theo độ chính xác mong muốn & Quá ngắn thì khoảng tin cậy rộng; chốt ở bước thiết kế thí nghiệm \\
+G15 & Q & Không có kết cục lỗi I/O, không có timeout & Xem G4, G5 & Xem G4, G5 \\
+G16 & Q & Số kỳ vọng ở mục~\ref{sec:verif} tính bằng công thức hoặc bằng tay; số ở mục~\ref{sec:factor:xem} và~\ref{sec:factor:nhay} lấy từ mô phỏng tham chiếu (mục~\ref{sec:verif}); không số nào lấy từ \texttt{bkitevsim} & Phase 1 chưa chạy \texttt{bkitevsim} & Phase 2 phải chạy lại và đối chiếu; nếu \texttt{bkitevsim} khác thì phải tìm nguyên nhân \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[ht]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{Giả định và quy ước (G17 đến G21).}\label{tab:giadinhc}
+\begin{tabularx}{\textwidth}{@{}l l Y Y Y@{}}
+\toprule
+\textbf{Mã} & \textbf{Loại} & \textbf{Nội dung} & \textbf{Căn cứ} & \textbf{Ảnh hưởng tới kết quả} \\
+\midrule
+G17 & G & \texttt{LadderQueue} chỉ lấy sự kiện đúng thứ tự khi $1024\times\texttt{bucket\_width} \ge \texttt{end\_time}$; nhóm đặt \texttt{bucket\_width} theo điều kiện này & Đọc mã \texttt{ladder\_queue.py}: chỉ số bucket là phần dư theo 1024 và sự kiện được lấy từ bucket có chỉ số nhỏ nhất. Thử với \texttt{bucket\_width}$=1$ và các mốc $100{,}5$; $400$; $1500{,}2$; $2100{,}7$: mốc $2100{,}7$ ra trước (sai); với \texttt{bucket\_width}$=3$ thì đúng & Với $\texttt{end\_time}=8\times10^5$ ms thì cần $\texttt{bucket\_width}\ge 782$ ms. Nếu không, sự kiện ra sai thứ tự và mọi metric sai mà không báo lỗi. Điều kiện này đủ chứ chưa chắc cần \\
+G18 & G & I/O trong mô hình là I/O mạng (gọi DB hoặc API ngoài), không phải I/O đĩa & Quyết định của nhóm (phần mô tả hệ thống thật) & Thời gian chờ $d$ lớn (hàng chục đến cả nghìn ms), đúng cỡ gọi qua mạng \\
+G19 & G & Không tính độ trễ mạng giữa client và server & Quyết định của nhóm; ranh giới đánh giá tính từ lúc request rời client & $r$ trong mô hình nhỏ hơn thời gian client thật cảm nhận một khoảng bằng độ trễ mạng, như nhau cho cả ba cơ chế \\
+G20 & G & Bộ nhớ của luồng nằm ngoài ranh giới: mô hình không giới hạn bộ nhớ, số luồng chỉ bị giới hạn bởi $T$ & Quyết định của nhóm & Ngoài đời, nhiều luồng hệ điều hành tốn bộ nhớ hơn luồng ảo; mô hình không thể hiện điều này \\
+G21 & Q & $w_{\text{nhân}}$ là tổng hai lần chờ nhân của một request (xử lý lần 1 và lần 2); $E[w_{\text{nhân}}]$ lấy trung bình trên các request hoàn tất. $w_{\text{luồng}}$ định nghĩa tương tự, request không phải chờ tính là $0$ & Quy ước của nhóm, thống nhất với phần metric & Nếu tính riêng từng lần chờ thì số khác; mục~\ref{sec:mohinh:tay} có ví dụ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Đơn vị và cách ghi}
+Đơn vị thời gian là ms; tốc độ là request/ms. Mọi con số trong báo cáo hoặc có nguồn dẫn kèm, hoặc được ghi là giả định của nhóm (mã G trong các bảng của mục này). Câu tiếng Anh trích từ đề có số trang và bản dịch tiếng Việt đi kèm.

@@ -1,0 +1,61 @@
+\section{Kỹ thuật đánh giá}
+\label{sec:kythuat}
+
+Đây là bước 6 của đề: ``Choose an evaluation technique: Select modeling, simulation, or measurement'' (chọn kỹ thuật đánh giá: mô hình giải tích, mô phỏng hoặc đo đạc) (đề, mục 1, tr.~2).
+
+\subsection{Chọn giữa ba kỹ thuật}
+\label{sec:kythuat_chon}
+
+Slide pe3 (tr.~4--5) so ba kỹ thuật theo nhiều tiêu chí. Giải tích dùng được ở mọi giai đoạn, tốn ít thời gian và chi phí nhưng độ chính xác thấp. Mô phỏng cũng dùng được ở mọi giai đoạn, thời gian, chi phí và độ chính xác ở mức trung bình. Đo đạc chỉ làm được khi đã có hệ thống chạy thật, chi phí cao, độ chính xác tùy cách đo. Slide cũng nêu mỗi kỹ thuật hợp với việc gì: giải tích giúp hiểu rõ nhất tác động của các tham số; mô phỏng dùng để dò nhiều tổ hợp giá trị tham số; đo đạc dùng để chứng minh kết quả trong thực tế và để validate mô hình, mô phỏng. Bảng~\ref{tab:kythuat} áp các ý này vào bài.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\caption{Ba kỹ thuật đánh giá và cách dùng trong bài}
+\label{tab:kythuat}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}p{3.6cm}|}
+\hline
+\textbf{Kỹ thuật} & \textbf{Với bài này} & \textbf{Dùng ở đâu} \\
+\hline
+Giải tích & Slide pe4 có công thức cho hàng đợi đơn như M/M/1, M/M/c. Request của bài thì sau khi chờ I/O lại quay về hàng chờ nhân, và với KT còn giữ luồng trong lúc chờ, nên không khớp trực tiếp với các công thức đó. Đề cũng nêu mô phỏng sự kiện rời rạc đánh giá được hệ thống mà không cần các giả định hạn chế, ví dụ phải bỏ vòng quay lại (feedback) (đề, mục 3, tr.~4) & Kiểm tra mô phỏng ở các trường hợp đơn giản có công thức (verification, mục 10) \\
+\hline
+Mô phỏng & Bài cần đổi cơ chế, tỉ lệ chờ I/O và mức tải, tức là dò nhiều tổ hợp tham số. Đề cũng yêu cầu xây dựng ứng dụng mô phỏng sự kiện rời rạc (đề, tr.~1) & Kỹ thuật chính \\
+\hline
+Đo đạc & Phải dựng ba server thật và bộ tạo tải, chạy trên cùng phần cứng. Kết quả lẫn cả ảnh hưởng của framework và phần cứng, không chỉ của cơ chế (mục 11, ví dụ HackerNoon) & Dùng số đo đã được công bố làm dữ liệu validation (mục 11) \\
+\hline
+\end{tabularx}
+\end{table}
+
+Ba kỹ thuật không loại trừ nhau. Slide pe3 có quy tắc: ``A simulation model is trusted if validated by analytical modeling and measurements'' (một mô hình mô phỏng đáng tin khi được kiểm tra bằng mô hình giải tích và bằng số đo) (tr.~6). Bài làm đúng theo quy tắc này: mô phỏng là kỹ thuật chính, giải tích dùng ở mục 10, số đo dùng ở mục 11.
+
+\subsection{Loại mô phỏng}
+\label{sec:kythuat_loai}
+
+Slide pe6 liệt kê bốn loại mô phỏng: emulation (dùng phần cứng hoặc firmware), Monte Carlo (không có trục thời gian), mô phỏng theo trace (đầu vào là bản ghi lại từ hệ thống thật), và mô phỏng sự kiện rời rạc (discrete event simulation, DES) (tr.~14--17). Bài dùng DES vì trạng thái của server chỉ đổi tại một số thời điểm rời rạc: request đến, một lần xử lý xong, I/O xong. Monte Carlo không có trục thời gian nên không đo được thời gian chờ. Mô phỏng theo trace cần bản ghi request của một server thật, mà nhóm không có; request trong bài được sinh từ phân phối xác suất (mục 9).
+
+Slide pe6 (tr.~22--23, 28) chia DES thành ba kiểu. Kiểu theo hoạt động (activity-oriented) tăng thời gian từng bước cố định nên chậm. Kiểu theo sự kiện (event-oriented) cứ xử lý một sự kiện thì sinh ra sự kiện kế tiếp, đưa vào hàng sự kiện được sắp theo thời gian, và thời gian mô phỏng nhảy thẳng tới sự kiện gần nhất. Kiểu theo tiến trình (process-oriented) xây trên kiểu theo sự kiện, gói mỗi đối tượng thành một tiến trình. Mô hình của nhóm làm theo kiểu theo sự kiện. Ví dụ: khi một request bắt đầu xử lý lần 1 lúc $t$, mô hình đặt sẵn sự kiện \texttt{CPU\_DONE} ở thời điểm $t + s_1$, rồi thời gian mô phỏng nhảy tới sự kiện đó, không chạy qua từng mili giây ở giữa.
+
+\subsection{Công cụ: bkitevsim}
+\label{sec:kythuat_congcu}
+
+Đề cung cấp bộ mô phỏng bkitevsim kèm tài liệu ở trang 11--27 của đề. Các thành phần chính, theo đề mục 3 (tr.~4--5):
+\begin{itemize}
+  \item Event: một sự kiện có mốc thời gian (timestamp), khối gửi, khối nhận, loại sự kiện và dữ liệu đi kèm.
+  \item Logical process (LP): mỗi LP là một khối mô phỏng độc lập, có trạng thái riêng.
+  \item Dispatcher: lấy sự kiện theo thứ tự thời gian từ hàng sự kiện, dùng LadderQueue, rồi giao cho LP nhận.
+\end{itemize}
+Nhóm không viết lại phần lõi này. Nhóm chỉ viết mô hình chạy trên nó: ba LP là Client, Server, IO, và luật của ba cơ chế bên trong LP Server (mục 3).
+
+Ở đây cần tách rõ hai thứ cùng tên ``event loop''. bkitevsim được viết bằng thư viện asyncio của Python, nên bên dưới nó có một event loop thật. Đó chỉ là cách cài đặt công cụ, không phải hệ thống được đánh giá. Cơ chế EL mà bài đánh giá chỉ là một bộ luật trong LP Server: một nhân, không giữ gì lúc chờ I/O. Bộ luật này không chạy trên event loop thật nào.
+
+\subsection{Thời gian mô phỏng}
+\label{sec:kythuat_thoigian}
+
+Đề yêu cầu: ``Asynchronous waiting, event execution, and timestamp progression must remain under the control of the discrete-event scheduler'' (việc chờ bất đồng bộ, việc xử lý sự kiện và việc tăng timestamp phải do bộ lập lịch của mô phỏng sự kiện rời rạc điều khiển) (đề, mục 5.1, tr.~9). Vì vậy:
+\begin{itemize}
+  \item Thời gian xử lý $s_1$, $s_2$ và thời gian chờ I/O $d$ là khoảng cách giữa timestamp của hai sự kiện. Mô hình không dùng \texttt{asyncio.sleep} hay giờ thật để biểu diễn chúng.
+  \item Luồng, nhân và carrier là con số đếm trong trạng thái của LP Server. Mô hình không tạo luồng thật.
+  \item Hàm \texttt{wait\_for} của bkitevsim có tham số \texttt{timeout} tính bằng giây thật (đề, tr.~19), nên mô hình không dùng tham số này để biểu diễn thời gian chờ.
+\end{itemize}
+Nhờ vậy, kết quả chỉ phụ thuộc vào tham số và seed, không phụ thuộc máy chạy mô phỏng nhanh hay chậm; chạy lại với cùng seed sẽ cho cùng kết quả.

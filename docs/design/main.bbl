@@ -1,0 +1,77 @@
+\begin{thebibliography}{10}
+
+\bibitem{de_btl}
+{Nguyễn Phương Duy}, ``The queuing systems-based performance evaluation
+  project.'' Đề bài tập lớn môn Đánh giá hiệu năng hệ thống,
+  Khoa Khoa học và Kỹ thuật Máy tính, Trường Đại học Bách
+  Khoa -- ĐHQG TP.HCM, 2026.
+\newblock Ngày 19/10/2026. Trang 11--27 là tài liệu API của bkitevsim.
+
+\bibitem{jep444}
+{OpenJDK}, ``{JEP} 444: Virtual threads.'' \url{https://openjdk.org/jeps/444},
+  2023.
+\newblock Delivered in Java 21. Truy cập ngày 25/11/2026.
+
+\bibitem{nodejs_dontblock}
+{OpenJS Foundation}, ``Don't block the event loop (or the worker pool).''
+  \url{https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop}.
+\newblock Truy cập ngày 25/11/2026.
+
+\bibitem{nodejs_eventloop}
+{OpenJS Foundation}, ``The {Node.js} event loop.''
+  \url{https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick}.
+\newblock Truy cập ngày 25/11/2026.
+
+\bibitem{libuv_design}
+{libuv project}, ``Design overview.''
+  \url{https://docs.libuv.org/en/v1.x/design.html}.
+\newblock Truy cập ngày 25/11/2026.
+
+\bibitem{nodejs_cli}
+{OpenJS Foundation}, ``{Node.js} command-line {API}: {UV\_THREADPOOL\_SIZE}.''
+  \url{https://nodejs.org/api/cli.html}.
+\newblock Truy cập ngày 25/11/2026.
+
+\bibitem{python_eventloop}
+{Python Software Foundation}, ``asyncio -- event loop.''
+  \url{https://docs.python.org/3/library/asyncio-eventloop.html}.
+\newblock Truy cập ngày 25/11/2026.
+
+\bibitem{tomcat_http}
+{The Apache Software Foundation}, ``Apache {Tomcat} 10.1 configuration
+  reference: The {HTTP} connector.''
+  \url{https://tomcat.apache.org/tomcat-10.1-doc/config/http.html}.
+\newblock Truy cập ngày 25/11/2026.
+
+\bibitem{kaeten2026}
+J.~Kaeten and F.~Lignitz, ``{Nebenl{\"a}ufigkeitsparadigmen und ihre
+  Auswirkungen auf Laufzeiteigenschaften: Eine vergleichende Analyse von
+  asynchroner Programmierung, Thread-per-Request- und
+  User-Space-Thread-Modellen},'' Master's thesis, Hochschule Bremerhaven, 2026.
+\newblock Luận văn thạc sĩ (tiếng Đức), nộp ngày 05/07/2026.
+  \url{https://informatik.hs-bremerhaven.de/flignitz/masterthesis.pdf}. Truy
+  cập ngày 25/11/2026.
+
+\bibitem{pep703}
+S.~Gross, ``{PEP} 703 -- making the global interpreter lock optional in
+  {CPython}.'' \url{https://peps.python.org/pep-0703/}.
+\newblock Truy cập ngày 25/11/2026.
+
+\bibitem{python_whatsnew313}
+{Python Software Foundation}, ``What's new in {Python} 3.13.''
+  \url{https://docs.python.org/3/whatsnew/3.13.html}.
+\newblock Truy cập ngày 25/11/2026.
+
+\bibitem{jep491}
+{OpenJDK}, ``{JEP} 491: Synchronize virtual threads without pinning.''
+  \url{https://openjdk.org/jeps/491}, 2024.
+\newblock Delivered in Java 24. Truy cập ngày 25/11/2026.
+
+\bibitem{choubey2025}
+M.~Choubey, ``{Node.js} vs {Go} vs {SpringBoot}: Performance comparison for
+  {I/O} bound app.'' HackerNoon,
+  \url{https://hackernoon.com/nodejs-vs-go-vs-springboot-performance-comparison-for-io-bound-app},
+  2025.
+\newblock Đăng ngày 19/09/2025. Truy cập ngày 25/11/2026.
+
+\end{thebibliography}

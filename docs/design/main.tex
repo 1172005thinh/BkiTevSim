@@ -1,0 +1,135 @@
+\documentclass[a4paper,12pt]{article}
+
+% Biên dịch bằng pdfLaTeX (gói vntex không chạy đúng với XeLaTeX).
+
+\usepackage{amsmath,amssymb}
+\usepackage[utf8]{vntex}
+\usepackage{indentfirst}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{shapes,arrows.meta,positioning,calc,fit}
+\usepackage{url}
+\usepackage{geometry}
+\usepackage{tabularx}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{multirow}
+\geometry{top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm,headheight=28pt}
+
+\fancypagestyle{plain}{
+    \fancyhf{}
+    \fancyhead[L]{%
+        \raisebox{-0.25\height}{\includegraphics[height=0.65cm]{images/hcmut.png}}%
+        \hspace{6pt}%
+        \normalfont\footnotesize Khoa Khoa học và Kỹ thuật Máy tính
+    }
+    \fancyfoot[C]{\normalfont\footnotesize\thepage}
+    \renewcommand{\headrulewidth}{0.4pt}
+    \renewcommand{\footrulewidth}{0.4pt}
+}
+\pagestyle{plain}
+\usepackage[unicode,hidelinks]{hyperref}
+
+\begin{document}
+
+\begin{titlepage}
+\begin{center}
+{\Large Đại học Quốc gia Thành phố Hồ Chí Minh}\\[0.2cm]
+{\Large Trường Đại học Bách Khoa}\\[0.2cm]
+{\Large Khoa Khoa học và Kỹ thuật Máy tính}
+
+\vspace{1cm}
+
+\includegraphics[width=5cm]{images/hcmut.png}
+
+\vspace{1cm}
+
+{\Large\textbf{BÀI TẬP LỚN}}\\[0.5cm]
+\rule{0.9\textwidth}{0.5pt}\\[0.5cm]
+{\Large\textbf{ĐÁNH GIÁ HIỆU NĂNG HỆ THỐNG}}\\[0.4cm]
+\begin{minipage}{0.9\textwidth}
+\centering
+{\LARGE\textbf{The Queuing Systems-based Performance Evaluation Project}}
+\end{minipage}\\[0.5cm]
+\rule{0.9\textwidth}{0.5pt}
+
+\vspace{1cm}
+
+\begin{tabular}{rl}
+Giảng viên hướng dẫn: & ThS. Nguyễn Phương Duy\\[0.2cm]
+Sinh viên: & Lê Hoàng Tân -- 2313050\\
+& Đỗ Đăng Khoa -- 2311581\\
+& Trần Thanh Phong -- 2312631\\
+& Tên -- MSSV\\
+& Tên -- MSSV\\
+& Tên -- MSSV\\
+& Tên -- MSSV\\
+& Tên -- MSSV\\
+\end{tabular}
+
+\vfill
+
+{\footnotesize Thành phố Hồ Chí Minh -- 2026}
+\end{center}
+\thispagestyle{empty}
+\end{titlepage}
+
+\clearpage
+\begin{center}
+    {\Large\textbf{BẢNG PHÂN CÔNG CÔNG VIỆC}}\\[0.6cm]
+    \renewcommand{\arraystretch}{1.5}
+    \begin{tabularx}{\textwidth}{|c|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}p{2.3cm}|X|c|}
+        \hline
+        \textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Vai trò} & \textbf{\% đóng góp} \\
+        \hline
+        1 & Lê Hoàng Tân & 2313050 & Chưa phân công & -- \\
+        \hline
+        2 & Đỗ Đăng Khoa & 2311581 & Chưa phân công & -- \\
+        \hline
+        3 & Trần Thanh Phong & 2312631 & Chưa phân công & -- \\
+        \hline
+        4 & Tên & MSSV & Chưa phân công & -- \\
+        \hline
+        5 & Tên & MSSV & Chưa phân công & -- \\
+        \hline
+        6 & Tên & MSSV & Chưa phân công & -- \\
+        \hline
+        7 & Tên & MSSV & Chưa phân công & -- \\
+        \hline
+        8 & Tên & MSSV & Chưa phân công & -- \\
+        \hline
+    \end{tabularx}
+\end{center}
+\vspace{0.3cm}
+% {\footnotesize\noindent Ghi chú: Cập nhật vai trò và tỷ lệ đóng góp theo thực tế; tổng tỷ lệ đóng góp của các thành viên là 100\%.}
+
+\clearpage
+\tableofcontents
+\newpage
+
+\input{contents/00_modau.tex}
+\input{contents/01_muctieu.tex}
+\input{contents/02_hethongthat.tex}
+\input{contents/03_mohinh.tex}
+\input{contents/04_dichvu.tex}
+\input{contents/05_metric.tex}
+\input{contents/06_thamso.tex}
+\input{contents/07_factor.tex}
+\input{contents/08_kythuat.tex}
+\input{contents/09_workload.tex}
+\input{contents/10_verification.tex}
+\input{contents/11_validation.tex}
+\input{contents/12_giadinh.tex}
+
+\clearpage
+\phantomsection
+\renewcommand{\refname}{Tài liệu tham khảo}
+\addcontentsline{toc}{section}{\refname}
+\bibliographystyle{ieeetr}
+\bibliography{refs_A,refs_B}
+
+
+\end{document}
