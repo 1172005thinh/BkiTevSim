@@ -14,8 +14,8 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1** | `[DOCS]` | Orchestrator Agent, Documentation Agent | `.gitignore`, `AGENTS.md`, `CHECKLIST.md` | Done | Committed (`[DOCS]`) |
 | **2** | `[CORE]` | Coder Orchestration Agent | `ladder_queue.py`, `logical_coProcess.py`, `coroutine_network_sim.py`, `Makefile`, `README.md` | Done | Committed (`[CORE]`) |
-| **3** | `[RUNTIMES]` | Coder Orchestration Agent, Nodejs Worker Agent, Bun Worker Agent, Java Loom Worker Agent | `bkitevsim/runtimes/` (`models.py`, `base.py`, `nodejs.py`, `bun.py`, `java_loom.py`, `__init__.py`) | In Progress | Pending (`[RUNTIMES] - ...`) |
-| **4** | `[SCENARIOS]` | Performance Evaluation Agent, Coder Orchestration Agent | `scenarios/async_benchmarks.py`, `scenarios/queuing_network_async.py` | Not Started | Pending (`[SCENARIOS] - ...`) |
+| **3** | `[RUNTIMES]` | Coder Orchestration Agent, Nodejs Worker Agent, Bun Worker Agent, Java Loom Worker Agent | `bkitevsim/runtimes/` (`models.py`, `base.py`, `nodejs.py`, `bun.py`, `java_loom.py`, `__init__.py`) | Done | Committed (`[RUNTIMES]`) |
+| **4** | `[SCENARIOS]` | Performance Evaluation Agent, Coder Orchestration Agent | `scenarios/async_benchmarks.py`, `scenarios/queuing_network_async.py` | In Progress | Pending (`[SCENARIOS] - ...`) |
 | **5** | `[TEST]` | E2E Testing Agent | `tests/test_ladder_queue.py`, `test_core_dispatchers.py`, `test_coroutine_asyncio.py`, `test_analytical_validation.py`, `test_runtimes_e2e.py` | Not Started | Pending (`[TEST] - ...`) |
 | **6** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent, Orchestrator Agent | `benchmarks/run_experiments.py`, `report/data/`, `report/figures/`, `report/REPORT.md`, `report/README.md`, `CHANGELOG.md` | Not Started | Pending (`[REPORT] - ...`) |
 
@@ -69,17 +69,17 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 - **Objective:** Implement discrete-event models of the three target asynchronous runtimes inside `bkitevsim/runtimes/`, capturing scheduler mechanics, event/task queues, thread-pool/carrier contention, pinning/blocking penalties, and per-task memory footprints.
 
 #### Deliverables
-- [ ] `bkitevsim/runtimes/__init__.py` — Export runtime model interfaces, configs, metrics, and concrete runtime adapters cleanly.
-- [ ] `bkitevsim/runtimes/models.py` — Shared workload, task, event, configuration, and telemetry data models (latency quantiles, throughput, CPU utilization, queue depth, pinning/blocking overhead, context switches, memory footprint).
-- [ ] `bkitevsim/runtimes/base.py` — Abstract/base runtime LP/dispatcher contract defining unified task submission, I/O completion, CPU work, blocking calls, and metric collection hooks.
-- [ ] `bkitevsim/runtimes/nodejs.py` *(Nodejs Worker Agent)* — Node.js runtime DES model: single-threaded JS event loop phases (timers, poll, check), microtask queue draining, and bounded `libuv` worker pool (`UV_THREADPOOL_SIZE`) contention for blocking FS/crypto/DNS work.
-- [ ] `bkitevsim/runtimes/bun.py` *(Bun Worker Agent)* — Bun runtime DES model: Zig + JavaScriptCore (JSC) execution profile, low-overhead native I/O dispatch, microtask scheduling, and multi-kernel-thread worker pool behavior.
-- [ ] `bkitevsim/runtimes/java_loom.py` *(Java Loom Worker Agent)* — Java Loom runtime DES model: M:N virtual thread scheduling onto a bounded `ForkJoinPool` carrier thread pool, lightweight mount/unmount context switching, and carrier-thread pinning under `synchronized` / native blocking sections.
+- [x] `bkitevsim/runtimes/__init__.py` — Export runtime model interfaces, configs, metrics, and concrete runtime adapters cleanly.
+- [x] `bkitevsim/runtimes/models.py` — Shared workload, task, event, configuration, and telemetry data models (latency quantiles, throughput, CPU utilization, queue depth, pinning/blocking overhead, context switches, memory footprint).
+- [x] `bkitevsim/runtimes/base.py` — Abstract/base runtime LP/dispatcher contract defining unified task submission, I/O completion, CPU work, blocking calls, and metric collection hooks.
+- [x] `bkitevsim/runtimes/nodejs.py` *(Nodejs Worker Agent)* — Node.js runtime DES model: single-threaded JS event loop phases (timers, poll, check), microtask queue draining, and bounded `libuv` worker pool (`UV_THREADPOOL_SIZE`) contention for blocking FS/crypto/DNS work.
+- [x] `bkitevsim/runtimes/bun.py` *(Bun Worker Agent)* — Bun runtime DES model: Zig + JavaScriptCore (JSC) execution profile, low-overhead native I/O dispatch, microtask scheduling, and multi-kernel-thread worker pool behavior.
+- [x] `bkitevsim/runtimes/java_loom.py` *(Java Loom Worker Agent)* — Java Loom runtime DES model: M:N virtual thread scheduling onto a bounded `ForkJoinPool` carrier thread pool, lightweight mount/unmount context switching, and carrier-thread pinning under `synchronized` / native blocking sections.
 
 #### Verification Gate
-- [ ] All three runtime models implement the common `base.py` contract and produce consistent telemetry schemas (`models.py`).
-- [ ] Smoke simulations confirm expected qualitative mechanics (e.g., Node.js/Bun event-loop stall on sync CPU work, `libuv` pool saturation, Java Loom carrier pinning vs. unpinned virtual-thread scaling).
-- [ ] Commit Milestone 3 changes locally on `main` using `[RUNTIMES] - <description>`.
+- [x] All three runtime models implement the common `base.py` contract and produce consistent telemetry schemas (`models.py`).
+- [x] Smoke simulations confirm expected qualitative mechanics (e.g., Node.js/Bun event-loop stall on sync CPU work, `libuv` pool saturation, Java Loom carrier pinning vs. unpinned virtual-thread scaling).
+- [x] Commit Milestone 3 changes locally on `main` using `[RUNTIMES] - <description>`.
 
 ---
 
