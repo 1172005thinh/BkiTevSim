@@ -1,112 +1,116 @@
-# BkitEvsim Report Fact-Check & Adversarial Audit (`FACT_CHECK.md`)
+# BkitEvsim Phase 2 Fact-Check & Adversarial Audit (`FACT_CHECK.md`)
 
-**Target Audited:** [`report/REPORT.md`](REPORT.md), [`report/data/raw_runs.csv`](data/raw_runs.csv), [`report/data/summary.csv`](data/summary.csv), [`report/data/summary.json`](data/summary.json), [`report/figures/*.svg`](figures/fig1_io_gateway.svg), runtime models (`bkitevsim/runtimes/`), and scenario drivers (`scenarios/`, `benchmarks/`).  
+**Target Audited:** [`report/REPORT.md`](REPORT.md), [`report/README.md`](README.md), [`report/data/`](data/summary.json) (`g14_raw_runs.csv`, `g14_summary.csv`, `table22_t_sensitivity.csv`, `validation_v1_v5.csv`, `summary.json`), [`report/figures/*.svg`](figures/fig1_g14_throughput_rejection.svg), Phase 2 DES models (`bkitevsim/models/`), Jackson network (`scenarios/queuing_network_async.py`), and experiment runner (`benchmarks/run_phase2_experiments.py`).  
 **Automated Verifier:** [`benchmarks/fact_check_report.py`](../benchmarks/fact_check_report.py) (`python -m benchmarks.fact_check_report`)
 
 ---
 
-## 1. Overall Verdict
+## 1. Overall Verdict & Hallucination Assessment
 
-**No fabricated benchmark tables, synthetic datasets, or invented statistical tests were found.** Independent recomputation from all `660` raw replications in `raw_runs.csv` matches `summary.csv`, `summary.json`, and all `5` SVG charts to machine precision (`atol=1e-9, rtol=1e-9`), and every single one of the `453` reported numeric values across the `5` scenario tables and `20` analytical validation cells matches `round(actual, decimals)` to the exact digit.
+**Zero fabricated datasets, zero synthetic tables, zero invented constants, and zero stale Phase 1 product-biased claims were found.** Independent programmatic recomputation across all `2,090` exported raw CSV replications (`1,440` G14 + `90` Table 22 + `560` `V1–V5`) and `315` checkpointed Section 10 replications (`300` `C1–C6c` + `15` Jackson `pe5`) matches `g14_summary.csv`, `summary.json`, and all `5` XML-valid SVG figures to machine precision (`atol=1e-9, rtol=1e-9`).
 
-However, the pre-fix audit surfaced **one concrete quantitative prose error** (`littles_law_ratio` upper bound reported as `1.011` instead of `1.007` for zero-drop unsaturated Scenarios 1–3 or `1.036` including Scenario 4 drops), **two important metric-definition / modeling caveats** (Scenario 3 `Util (ρ)` asymmetry between Bun and Java Loom; Scenario 5 `mean_hops` finite-horizon survivorship bias), **minor prose/timing clarifications**, and **one external citation provenance gap** (`docs/old_research.txt`). All discrepancies in `report/REPORT.md` have been corrected and verified.
+However, the pre-fix adversarial audit of [`report/REPORT.md`](REPORT.md) uncovered **three concrete factual/rounding discrepancies** in prose/table text (`15/16` vs. `14/16` exact CRN parity cells on `KT` vs. `VT`; `2.14e-99` vs. `2.13e-99` Welch $p$-value rounding; and `V1` CI half-width `0.0384` attributed to all 3 mechanisms when `KT`/`VT` is `0.0382`), plus minor modeling/provenance notes (`C6a`/`C6b` $K=1000$ vs. `docs/review_feedback.md` $K=5000$, external benchmark provenance, and `CHANGELOG.md` subsequently updated in Milestone 6 with the Phase 2 register). All discrepancies in `report/REPORT.md` have been corrected and verified to `0` failures.
 
 ---
 
-## 2. Pre-Fix Itemized Findings
+## 2. Pre-Fix Audit Findings (`3,360` Passed / `3` Failed)
 
-Pre-fix execution of `python -m benchmarks.fact_check_report` (against the unedited `report/REPORT.md`) produced **3,662 passed / 1 failed** (exit code `1`):
+Running `python -m benchmarks.fact_check_report` against the unedited `report/REPORT.md` exited with code `1` (`3,363` total checks: `3,360` passed, `3` failed):
 
 ```text
-=== BkitEvsim Fact-Check Verification Summary (Pre-Fix) ===
-  [PASS] 1_RECOMPUTATION       : 3040 passed, 0 failed
-  [PASS] 2_PARAMS_CONFIGS      : 48 passed, 0 failed
-  [FAIL] 3_ANALYTICAL_LITTLES  : 22 passed, 1 failed
-  [PASS] 4_SCENARIO_TABLES     : 453 passed, 0 failed
-  [PASS] 5_WELCH_AND_PROSE     : 19 passed, 0 failed
-  [PASS] 6_SVG_FIGURES         : 80 passed, 0 failed
+=== BkitEvsim Phase 2 Fact-Check Verification Summary (Pre-Fix) ===
+  [PASS] 1_DATA_INTEGRITY        : 29 passed, 0 failed
+  [PASS] 2_RECOMPUTATION         : 2522 passed, 0 failed
+  [PASS] 3_DESIGN_CONFORMANCE    : 49 passed, 0 failed
+  [PASS] 4_SECTION10             : 232 passed, 0 failed
+  [PASS] 5_SVG_FIGURES           : 77 passed, 0 failed
+  [FAIL] 6_REPORT_PROSE          : 411 passed, 3 failed
+  [PASS] 7_COPYRIGHT_PROVENANCE  : 40 passed, 0 failed
 
-Total checks: 3663 | Passed: 3662 | Failed: 1
+Total checks: 3363 | Passed: 3360 | Failed: 3
+
 Itemized Failures:
-  - [3_ANALYTICAL_LITTLES] Little's Law #1 S1-4 hi: reported=1.011 vs actual=1.03601 (|diff|=0.0250118 > tol=0.0015)
+  - [6_REPORT_PROSE] VT vs KT p_r95 mantissa rounding mismatch: reported=2.14e-99 vs actual=2.134961e-99 (expected 2.13e-99)
+  - [6_REPORT_PROSE] REPORT.md claims 15/16 exact CRN parity (p=1.000), but actual exact p=1.000 cell count is 14/16 ((0.99, 1.5) has 9/30 seeds briefly exceeding T=200, E_r Welch p=0.9986)
+  - [6_REPORT_PROSE] V1 KT/VT X ci: reported=0.0384 vs actual=0.038225641 (|diff|=0.000174359 > tol=0.00015000000000000001)
 ```
+
+---
+
+## 3. Detailed Classification of Findings
 
 ### Category A — Verified Exact (Pre-Fix & Post-Fix)
 
-1. **Raw-to-Summary Recomputation (`3,040 / 3,040` checks)**:
-   - `raw_runs.csv` contains `660` rows (`0` NaNs) across `66` `(scenario, factor_name, factor_value, runtime)` groups $\times$ `10` CRN seeds (`1000..1009`).
-   - Recomputing `mean`, `std` (`ddof=1`), and 95% Student's-$t$ CI half-width (`scipy.stats.t.ppf(0.975, df=9) * std / sqrt(10)`) for all `21` aggregated metrics matches `summary.csv` and `summary.json["scenarios"]` within `1e-9`.
-   - Recomputing all `60` pairwise Welch's $t$-tests (`scipy.stats.ttest_ind(..., equal_var=False)`) from `raw_runs.csv` matches `summary.json["welch_ttests"]` within `1e-9`.
-2. **Calibrated Parameters & Scenario Workloads (`48 / 48` checks)**:
-   - Every parameter in Section 2's baseline table matches `nodejs_default_config()`, `bun_default_config()`, and `java_loom_default_config()` in `bkitevsim/runtimes/models.py` (`num_cores=4`, pool/thread/carrier=`4`, dispatch `0.035`/`0.012`/`0.008` ms, ctx-switch `0.015`/`0.045`/`0.005` ms, CPU speed `1.00`/`0.82`/`0.90`, base RAM `45.0`/`28.0`/`75.0` MiB, per-task `24.0`/`16.0`/`4.0` KiB, stack `512.0`/`1024.0`/`1024.0` KiB).
-   - All Scenario 1–5 workload configurations (`cpu_before`, `io_wait`, `cpu_after`, `sim_time`, `warmup`, MMPP rates/sojourn, Figure 1 stage service rates $\mu_4=500, \mu_2=200, \mu_3=400$, routing `25%`/`75%`, `30%` feedback, theoretical visit factor `1.9048`) match `scenarios/async_benchmarks.py`, `scenarios/queuing_network_async.py`, and `benchmarks/run_experiments.py`.
-3. **Analytical Validation Table (`21 / 21` table checks)**:
-   - All `5` baseline rows (`M/M/1` $W$ and $L$, `M/M/4` Erlang-C Bun and Java Loom $W_q$, `M/M/1/5` $P_K$) match `summary.json["analytical_validation"]` with zero rounding drift.
-4. **All 5 Scenario Tables (`453 / 453` checks)**:
-   - Every `mean ± ci95`, utilization, drop rate, and peak memory cell across Scenarios 1–5 matches `summary.csv` with **0** `round(actual, decimals)` discrepancies.
-5. **Welch $t$/$p$ & Metadata Claims (`19 / 19` checks)**:
-   - Total runs (`660`), seeds (`10`), analytical validation runs (`40`), wall time (`95.99s` vs `95.991s`), Scenario 5 network runs (`120`, `flow_conserved_all = True`), and all cited Welch $t$-statistics and $p$-values match `summary.json`.
-6. **SVG Figure XML & Data Consistency (`80 / 80` checks)**:
-   - All `5` SVGs (`fig1_io_gateway.svg` .. `fig5_queuing_network.svg`) parse cleanly as valid XML, contain non-empty geometric primitives and `Node.js` / `Bun` / `Java Loom` legends, display matching x-axis ticks and encompassing y-axis bounds, and all `18` bar labels in `fig4_bursty_saturation.svg` match `summary.csv`.
+1. **Data Integrity, Conservation & Per-Request Identity (`29 / 29` checks)**:
+   - `g14_raw_runs.csv` (`1,440` rows $\times$ `38` cols), `g14_summary.csv` (`48` rows $\times$ `71` cols), `table22_t_sensitivity.csv` (`90` rows $\times$ `42` cols), `validation_v1_v5.csv` (`560` rows $\times$ `41` cols), and `summary.json` contain **zero NaNs** and **zero non-finite floats**.
+   - **100% conservation (`2,090 / 2,090` CSV rows + `315 / 315` Section 10 runs)**: `conservation_ok == True` and exact `total_sent == total_completed + total_rejected + final_in_server` holds on every row; `E_n / (X * E_r)` matches `littles_law_ratio` within `< 1e-12`.
+   - Live invariant-checked runs (`check_invariants=True`) across `EL` (light), `KT` (overload), and `VT` (medium) satisfy `max_identity_err < 1e-10` (all `< 1e-11`) for $r = w_{\text{thread}} + w_{\text{core}} + s_1 + d + s_2$.
+2. **Independent Statistical Recomputation (`2,522 / 2,522` checks)**:
+   - All `48` G14 groups (`n = 30`, $\text{df} = 29$) $\times$ `13` metrics (`mean`, `std` with `ddof=1`, `ci95_hw`, `ci95_lo`, `ci95_hi`) recomputed from `g14_raw_runs.csv` match `g14_summary.csv` and `summary.json["g14_summary"]` within `1e-9`.
+   - All `3` Table 22 groups $\times$ `13` metrics and `56` `V1–V5` validation groups (`n = 10`, $\text{df} = 9$) $\times$ `13` metrics match `summary.json` within `1e-9`.
+   - All `48` pairwise Welch contrast entries $\times$ `5` metrics (`240` tests) recomputed via `scipy.stats.ttest_ind(..., equal_var=False)` match `summary.json["g14_pairwise_contrasts"]` within `1e-9`.
+3. **Section 10 Verification (`232 / 232` checks)**:
+   - **`C1–C6c` (`10/10` cases, `300` runs)**: Independent closed-form `M/M/c/K`, Erlang B, `M/M/c`, `M/M/∞`, and open-network expectations match `summary.json` and lie inside empirical 95% Student's-$t$ CIs (`100%` `conservation_ok`).
+   - **Table 30 (`9/9` cases)**: All relative errors `< 1.05%` (threshold `< 2%`); `KT` at $E[d] = 190\text{ ms}$ measures $X = 0.158486$ (exp. `0.16`, err `0.95%`) and $U = 0.397031$ (exp. `0.40`, err `0.74%`).
+   - **Table 11 (`3/3` traces)**: Exact match (`EL`: $E[r]=9.833333, E[w_{\text{core}}]=0.833333$; `VT`: $9.0, 0.0$; `KT`: $11.166667, E[w_{\text{thread}}]=2.166667$; request 4 `REJECT`).
+   - **Little's Law**: All `3` standalone checks lie in `[0.999, 1.001]` (`0.999975`, `1.000046`, `1.000046`), and all `48` G14 group means span `[0.999463, 1.000088]`.
+   - **Equivalences & 2-Dispatcher Parity**: `EL == VT(c=1)` diff = `0.0`; `KT(T >= K) == VT` diff = `0.0`; `sequential` vs. `distributed_sequential` diff = `0.0` across `EL`, `KT`, `VT`.
+   - **Jackson `pe5` p. 4 (`15/15` reps)**: `all_flow_conserved = True` and all `7` metrics (`rho_io`, `rho_cpu`, `rho_printer`, `rho_disk`, `mean_in_system`, `mean_response_s`, `throughput_rps`) cover theoretical values in 95% CIs.
+4. **SVG Figures (`77 / 77` checks)**:
+   - All `5` SVGs in `report/figures/` parse cleanly via `xml.etree.ElementTree.parse()`, contain zero `NaN`/`nan`/`undefined`/`None`/`Infinity` strings, include valid axis ticks/legends, and fit data + CI bounds cleanly.
+5. **Report Tables (`15` G14 Table 1 rows, `3` Table 22 rows, `V1–V5` metrics, Pilot & Header metadata)**:
+   - Every cell in G14 Table 1 and Table 22 matches `g14_summary.csv` and `summary.json` within strict decimal-rounding tolerance, and no forbidden Phase 1 product-biased claims (`"Bun > Loom > Node"`, `"goodput degrades"`, `"cpu_speed_factor"`, `NodeJSRuntimeLP`/`BunRuntimeLP`/`JavaLoomRuntimeLP`) appear in `REPORT.md` or `report/README.md`.
+
+### Category B — Discrepancies Discovered Pre-Fix & Fixed in `report/REPORT.md`
+
+1. **KT vs. VT Exact CRN Parity Count (`report/REPORT.md` §6.2, line 205)**:
+   - **Pre-fix claim**: *"In `15/16` cells ($f_{\text{IO}} \le 0.9$ or $\rho_1 \le 1.5$), `KT` never reaches $T = 200$ threads ($E[n_{q,\text{thread}}] = 0$), so `KT` and `VT` produce **exact CRN parity** ($p = 1.000$...)."*
+   - **Ground truth**: Exact CRN parity (`E[n_{q,thread}] == 0`, `p = 1.000` across all metrics) holds in **`14/16`** cells. In cell `(f_IO=0.99, rho_1=1.5)` (offered mean concurrency $0.15 \times 1000 = 150$), stochastic arrivals briefly exceed $T = 200$ in `9/30` seeds (`E[n_{q,thread}] = 0.00017`, `E[w_thread] = 0.00116 ms`), producing `E[r] = 1001.0571 ms` (`KT`) vs. `1001.0560 ms` (`VT`, Welch `p = 0.9986`) while `X`, `r_95`, `P_rej`, and `U` remain identical (`p = 1.000`).
+   - **Fix applied**: Updated §6.2 to state `14/16` exact CRN parity cells plus the `(f_IO=0.99, rho_1=1.5)` `p = 0.9986` detail (`15/16` statistically indistinguishable at `p >= 0.9986`).
+2. **Welch $p$-Value Rounding Drift (`report/REPORT.md` §6.2, line 205)**:
+   - **Pre-fix claim**: `p = 2.14 \times 10^{-99}` for $\Delta r_{95}$ at `(f_IO=0.99, rho_1=3.0)`.
+   - **Ground truth**: `summary.json` `welch_p = 2.134961442165032e-99`, which rounds to **`2.13 \times 10^{-99}`**.
+   - **Fix applied**: Corrected `2.14` $\to$ `2.13`.
+3. **Validation `V1` CI Half-Width Attribution (`report/REPORT.md` §7, line 233)**:
+   - **Pre-fix claim**: `All 3 give X = 8.9601 ± 0.0384 req/ms`.
+   - **Ground truth**: `EL` gives `8.9601 ± 0.0384`, whereas `KT` and `VT` give `8.9601 ± 0.0382` (difference `0.0002`).
+   - **Fix applied**: Updated `V1` cell to `8.9601 req/ms (± 0.0384 EL, ± 0.0382 KT/VT)`.
+
+### Category C — Metric-Definition, Modeling & Design Conformance (`G1–G21`)
+
+- **Design Assumptions (`G1–G21`) Verified (`49 / 49` conformance checks)**:
+  - `Table 15`: `c=4` (`EL: c=1`), `T=200`, `K=1000` (`G1`, `G12`), `mean_s1=mean_s2=5.0 ms`, exponential distributions (`G6`), FIFO non-preemptive queues with Phase-2 placed at back of `core_queue` (`G3`, `G9`), virtual `ms` / `req/ms` (`G2`).
+  - `G4`, `G10`, `G18`: `IOLP` models $M/M/\infty$ network delay with zero queueing, zero `libuv` pool, and zero virtual-thread carrier pinning.
+  - `G8`: `ClientLP` spawns `4` independent RNG streams via `np.random.SeedSequence(config.seed).spawn(4)`; verified by source inspection and behavioral invariance of arrival times when `mean_d` changes.
+  - `G11`, `G19`, `G20`: Zero invented constants (`cpu_speed_factor`, overheads, memory footprint) in `bkitevsim/models/`, `g14_raw_runs.csv`, `g14_summary.csv`, `table22_t_sensitivity.csv`, or `summary.json`.
+  - `G14`, `G17`, `G21`: G14 horizon `800,000 ms` / warmup `80,000 ms` across `30` seeds (`1000..1029`); `LadderQueue` modulo wraparound eliminated via `math.floor`; `w_core` accumulates both Phase-1 and Phase-2 core waits.
+- **Minor Modeling/Timing Caveats**:
+  - `C6a_EL_OpenNet` and `C6b_VT_OpenNet` used `K = 1000` (matching `tests/test_verification_design.py`) rather than `K = 5000` in `docs/review_feedback.md` §5.1 (clarified in `REPORT.md` §5 item 1; at $\rho \le 0.80$, $P(n \ge 1000) < 10^{-95}$, so $P_{\text{rej}} = 0$ identically).
+  - Per-stage wall times (`1306.2s`, `133.6s`, `796.1s`, `101.6s`, `15.3s`) in `REPORT.md` §4.2 reflect runner console telemetry and align consistently with `sum(wall_time)/10 + ~8s` pool overhead per stage and `total_suite_wall_s = 2374.63s` in `summary.json`.
+
+### Category D — External Provenance & Copyright (`LICENSE` §3.9, `40 / 40` checks)
+
+- **Copyright Headers**: All `.py` files under `bkitevsim/` (`core/`, `dispatchers/`, `queues/`, `models/`), `benchmarks/`, and `scenarios/` retain the verbatim header `# Copyright (C) 2026 pdnguyen of HCMC University of Technology VNU-HCM`. No instructor copyright notice was removed or altered anywhere (`LICENSE` Restrictions §(c)). *(Observation: 3 newly authored unit-test files — `tests/test_core_dispatchers.py`, `tests/test_coroutine_asyncio.py`, `tests/test_ladder_queue.py` — omit a top-of-file header, whereas `tests/test_verification_design.py` and `tests/test_jackson_pe5.py` include it.)*
+- **File Provenance (`REPORT.md` §3.2)**: Explicitly separates newly authored team files (`bkitevsim/models/*.py`, `scenarios/queuing_network_async.py`, `benchmarks/run_phase2_experiments.py`, Phase 2 tests) from modified instructor files (`bkitevsim/queues/ladder_queue.py`, `bkitevsim/core/event.py`, `bkitevsim/dispatchers/sequential_eventdispatcher.py`, `bkitevsim/core/logical_coProcess.py`, `scenarios/coroutine_network_sim.py`, `Makefile`). *(Note: repository-root `CHANGELOG.md` was subsequently updated in Milestone 6 with the Phase 2 rework entries and `LICENSE` §3.9 Modified Instructor Files Register.)*
+- **External Citations (`Kaeten & Lignitz 2026 [9]`, `M. Choubey 2025 [13]`)**: `REPORT.md` §7 transparently frames `V1–V5` as directional comparison per `docs/design/main.pdf` §11.2–11.6 without extrapolating raw product throughput claims.
 
 ---
 
-### Category B — Discrepancies / Possible Hallucination Signs Found Pre-Fix
+## 4. Post-Fix Verification (`3,365` Passed / `0` Failed)
 
-1. **Little's Law Upper Bound (`report/REPORT.md` Section 4, pre-fix line 138)**:
-   - **Pre-fix claim**: `littles_law_ratio` $\in [1.003, 1.011]$ across all unsaturated steady-state runs in Scenarios 1–4.
-   - **Verified ground truth from `summary.csv`**:
-     - Zero-drop unsaturated Scenarios 1–3 (`utilization_mean < 0.99` and `drop_rate_pct_mean == 0.0`): `[1.002503, 1.007235]` $\to$ **`[1.003, 1.007]`**.
-     - Unsaturated Scenarios 1–4 including Scenario 4 MMPP drops: `[1.002503, 1.036012]` $\to$ **`[1.003, 1.036]`** (e.g., Scenario 4 `K=256` Node.js is `1.0175`, `K=512` Java Loom is `1.0169`, and `K=512` Node.js is `1.0360`).
-     - *(Likely cause: `1.011` corresponds only to Scenario 4 `K=256` Java Loom `1.010904`, mistakenly cited as the upper bound for all Scenarios 1–4.)*
-   - **Resolution**: Corrected Section 4 to state both `[1.003, 1.007]` (zero-drop unsaturated Scenarios 1–3) and `[1.003, 1.036]` (including Scenario 4 finite-buffer MMPP drops).
-
-2. **Test-Suite Timing Variance & Sandbox Scope (`report/REPORT.md` Section 4, pre-fix line 123)**:
-   - **Pre-fix claim**: `30/30 tests passed in 22.23s`.
-   - **Audit observation**: Re-running `python -m pytest tests/ --ignore=tests/test_coroutine_asyncio.py -v` during this audit passed **`30/30` in `23.67s`** (benign host wall-clock variance of `+1.44s`). Attempting to run `tests/test_coroutine_asyncio.py` inside the restricted Windows sandbox hung on `asyncio.run()` loopback `socketpair` creation as documented in `AGENTS.md` Section 7, so those `6/6` tests remain verified from prior native execution rather than re-executed inside the sandbox.
-   - **Resolution**: Updated line 123 to record both `22.23s` (initial run) and `23.67s` (post-audit re-run).
-
-3. **Prose Precision Clarifications in Scenario 5 (`report/REPORT.md` lines 19 & 254)**:
-   - Line 19 previously wrote `At λ=180 rps (3.79 mean hops): Node.js CPU saturates...`, which could imply Node.js itself averaged `3.79` hops at `180` rps (actual: Bun/Loom `3.79`, Node.js `3.35`). Clarified in line 19.
-   - Line 254 previously wrote `before λ = 180 rps (λ_CPU ≈ 343 rps)`, which could be misread as Node.js's saturation threshold rather than the *offered* CPU visit rate at `λ = 180` (`180 × 1.9048 = 342.9` visits/s vs. Node.js single-thread capacity `~280` visits/s or `λ_ext ≈ 147.1` rps). Clarified in line 254.
-
----
-
-### Category C — Metric-Definition & Modeling Caveats
-
-1. **Scenario 3 `Util (ρ)` Cross-Runtime Asymmetry (`bkitevsim/runtimes/bun.py` vs. `java_loom.py` vs. `nodejs.py`)**:
-   - `NodeJSRuntimeLP` (`nodejs.py:277`) sets `busy_servers = 1 if self._loop_busy else 0`, reporting **JS event-loop CPU utilization** (`0.265` across all $p \in [0, 0.50]$), while blocking syscalls are offloaded separately to `libuv`.
-   - `BunRuntimeLP` (`bun.py:273`) sets `busy_servers = min(self.num_servers, self._cpu_busy_workers)`, reporting **physical CPU-core execution utilization** (`0.052` across all $p \in [0, 0.50]$) even when kernel worker threads (`_busy_workers`) are retained blocked on syscalls and cause `p99` to jump to `179.44 ms` at $p=0.50$.
-   - `JavaLoomRuntimeLP` (`java_loom.py:94`) sets `busy_servers = self._busy_carriers`, reporting **carrier-thread occupancy** (both CPU execution and pinned I/O waits), rising to `0.500` at $p=0.30$ and `0.804` at $p=0.50$.
-   - **Impact**: Direct numerical comparison of Bun's `0.052` against Java Loom's `0.804` in Scenario 3 mixes CPU-core execution time with worker/carrier-slot occupancy. Added explicit caveat to `report/REPORT.md` Section 5 Scenario 3.
-
-2. **Scenario 5 `mean_hops` Counting Semantics & Survivorship Bias (`scenarios/queuing_network_async.py`)**:
-   - `MM1StageLP._forward` (`queuing_network_async.py:214`) and `DiskFeedbackLP._forward` (`queuing_network_async.py:322`) each increment `req.metadata["hops"]` by `1` (`IODeviceLP` + `PrinterLP`/`DiskLP`), while the CPU runtime LP does not increment `hops`. Thus each feedback cycle contributes `2` hops (`2 × 1.9048 ≈ 3.81` theoretical mean hops).
-   - `NetworkSinkLP` records `hops` only for requests that complete before `end_time = 15.0` s. Under Node.js CPU saturation (`λ = 180, 240` rps), multi-loop requests disproportionately remain `in_flight` at `t = 15.0` s, creating **finite-horizon survivorship bias** that lowers completed `mean_hops` to `3.35` (at `180` rps) and `2.80` (at `240` rps). Added explicit explanation to `report/REPORT.md` Section 5 Scenario 5.
-
----
-
-### Category D — External Citation Provenance (`docs/old_research.txt`)
-
-- [`docs/old_research.txt`](../docs/old_research.txt) contains only a single URL (`https://hackernoon.com/myth-vs-reality-real-world-runtime-performance-of-nodejs-deno-and-bun`) with no archived HTML or extracted article text in the repository.
-- Consequently, Section 3's six-point methodological critique reflects secondary web summaries and the CO3007 evaluation framing established in [`AGENTS.md`](../AGENTS.md) Section 6 rather than direct local verification against raw HTML scraped into this workspace. A transparent provenance note has been added to `report/REPORT.md` Section 3.
-
----
-
-## 3. Post-Fix Verification
-
-After applying all corrections to [`report/REPORT.md`](REPORT.md) and [`report/README.md`](README.md), re-running `python -m benchmarks.fact_check_report` passed **all 3,665 automated checks with zero discrepancies** (exit code `0`):
+After correcting `report/REPORT.md`, re-running `python -m benchmarks.fact_check_report` passed **all `3,365` automated checks with `0` failures** (exit code `0`):
 
 ```text
-=== BkitEvsim Fact-Check Verification Summary (Post-Fix) ===
-  [PASS] 1_RECOMPUTATION       : 3040 passed, 0 failed
-  [PASS] 2_PARAMS_CONFIGS      : 48 passed, 0 failed
-  [PASS] 3_ANALYTICAL_LITTLES  : 25 passed, 0 failed
-  [PASS] 4_SCENARIO_TABLES     : 453 passed, 0 failed
-  [PASS] 5_WELCH_AND_PROSE     : 19 passed, 0 failed
-  [PASS] 6_SVG_FIGURES         : 80 passed, 0 failed
+=== BkitEvsim Phase 2 Fact-Check Verification Summary ===
+  [PASS] 1_DATA_INTEGRITY        : 29 passed, 0 failed
+  [PASS] 2_RECOMPUTATION         : 2522 passed, 0 failed
+  [PASS] 3_DESIGN_CONFORMANCE    : 49 passed, 0 failed
+  [PASS] 4_SECTION10             : 232 passed, 0 failed
+  [PASS] 5_SVG_FIGURES           : 77 passed, 0 failed
+  [PASS] 6_REPORT_PROSE          : 416 passed, 0 failed
+  [PASS] 7_COPYRIGHT_PROVENANCE  : 40 passed, 0 failed
 
-Total checks: 3665 | Passed: 3665 | Failed: 0
+Total checks: 3365 | Passed: 3365 | Failed: 0
 
-ALL FACT-CHECK VERIFICATIONS PASSED WITH ZERO DISCREPANCIES.
+ALL PHASE 2 FACT-CHECK VERIFICATIONS PASSED WITH ZERO DISCREPANCIES.
 ```

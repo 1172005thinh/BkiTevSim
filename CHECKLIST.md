@@ -18,7 +18,7 @@ This checklist tracks the **Phase 2 Rework** across all 6 milestones (`[DOCS]`, 
 | **3** | `[MODELS]` | Coder Orchestration Agent, EL Worker Agent, KT Worker Agent, VT Worker Agent | Cleanup of legacy product files; 3-LP/6-event `bkitevsim/models/` (`config.py`, `metrics.py`, `client.py`, `io_lp.py`, `server.py`, `runner.py`, `__init__.py`); fixed `scenarios/queuing_network_async.py` (`pe5` p. 4 Jackson topology) | Done | Committed (`[MODELS]`) |
 | **4** | `[TEST]` | E2E Testing Agent | `tests/test_verification_design.py`, `tests/test_jackson_pe5.py`, updated `tests/test_coroutine_asyncio.py`, retained `tests/test_ladder_queue.py` & `tests/test_core_dispatchers.py` | Done | Committed (`[TEST]`) |
 | **5** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent | `benchmarks/run_phase2_experiments.py` (pilot + 1,440-run G14 grid + Table 22 + V1–V5 + 5 SVG charts), new English `report/REPORT.md`, updated `report/README.md` | Done | Committed (`[REPORT]`) |
-| **6** | `[VERIFY]` | Fact-Check Agent, Orchestrator Agent, Documentation Agent | `benchmarks/fact_check_report.py`, `report/FACT_CHECK.md`, finalized `README.md`, `Makefile`, `CHANGELOG.md`, `CHECKLIST.md`, `temp/HANDOFF_DESIGN_TEAM.md`, `temp/HANDOFF_EXAMINERS_TEAM.md` | In Progress | Pending (`[VERIFY]`) |
+| **6** | `[VERIFY]` | Fact-Check Agent, Orchestrator Agent, Documentation Agent | `benchmarks/fact_check_report.py`, `report/FACT_CHECK.md`, finalized `README.md`, `Makefile`, `CHANGELOG.md`, `CHECKLIST.md`, `temp/HANDOFF_DESIGN_TEAM.md`, `temp/HANDOFF_EXAMINERS_TEAM.md` | Done | Committed (`[VERIFY]`) |
 
 ---
 
@@ -143,25 +143,25 @@ This checklist tracks the **Phase 2 Rework** across all 6 milestones (`[DOCS]`, 
 ### Milestone 6: `[VERIFY]` — Fact-Check Audit, Repo Finalization & Vietnamese Handoff Reports
 
 - **Assigned Agents:** Fact-Check Agent, Orchestrator Agent, Documentation Agent
-- **Status:** **Pending**
+- **Status:** **Done**
 - **Objective:** Perform an automated and manual fact-check of the implementation and `report/REPORT.md` against `docs/design/main.pdf` and raw outputs, finalize root repo docs/tooling, and produce gitignored Vietnamese handoff reports for the Design Team and Examiners Team.
 
 #### Deliverables
-- [ ] `benchmarks/fact_check_report.py` — Automated fact-checking script verifying every table, CI, equation, parameter, verification criterion (`C1–C6c`, Table 30, Table 11, Little's Law, equivalences, dispatchers), and numeric claim in `report/REPORT.md` against raw `report/data/` outputs and `docs/design/main.pdf`.
-- [ ] `report/FACT_CHECK.md` — Structured Fact-Check Agent audit report documenting checks executed, pass/fail counts, and any resolved discrepancies.
-- [ ] **Finalized Repository Files:**
-  - [ ] `README.md` — Updated for Phase 2 (`bkitevsim/models/`, `benchmarks/run_phase2_experiments.py`, `tests/test_verification_design.py`, `tests/test_jackson_pe5.py`, cross-platform commands).
-  - [ ] `Makefile` — Cross-platform targets updated for Phase 2 test suite and experiment runner.
-  - [ ] `CHANGELOG.md` — Complete Phase 2 record, explicitly listing every modified instructor file (`event.py`, `ladder_queue.py`, `sequential_eventdispatcher.py`, `logical_coProcess.py`, `coroutine_network_sim.py`, `queuing_network_async.py`), what changed, why, and which tests verify it (`docs/review_feedback.md` §3.9).
-  - [ ] `CHECKLIST.md` — Mark all 6 milestones complete and reconciled with final commit hashes/summaries.
-- [ ] **Gitignored Temporary Vietnamese Handoff Reports (`temp/`):**
-  - [ ] `temp/HANDOFF_DESIGN_TEAM.md` — Vietnamese handoff report for the Design Team covering §7 items from `docs/review_feedback.md` (LadderQueue `floor` fix removing G17 `1024 * bucket_width >= end_time` constraint, `distributed_sequential` parity, RNG `SeedSequence` choice vs. G8, finalized G14 `end_time`/`warmup`/replications, and any deviations + justifications).
-  - [ ] `temp/HANDOFF_EXAMINERS_TEAM.md` — Vietnamese handoff report for the Examiners Team summarizing Phase 2 conformance, file inventory (newly authored vs. modified instructor files per `LICENSE`), verification/validation evidence, and reproducibility steps.
+- [x] `benchmarks/fact_check_report.py` — Automated fact-checking script verifying every table, CI, equation, parameter, verification criterion (`C1–C6c`, Table 30, Table 11, Little's Law, equivalences, dispatchers), and numeric claim in `report/REPORT.md` against raw `report/data/` outputs and `docs/design/main.pdf`.
+- [x] `report/FACT_CHECK.md` — Structured Fact-Check Agent audit report documenting checks executed, pass/fail counts, and any resolved discrepancies.
+- [x] **Finalized Repository Files:**
+  - [x] `README.md` — Updated for Phase 2 (`bkitevsim/models/`, `benchmarks/run_phase2_experiments.py`, `tests/test_verification_design.py`, `tests/test_jackson_pe5.py`, cross-platform commands).
+  - [x] `Makefile` — Cross-platform targets updated for Phase 2 test suite and experiment runner.
+  - [x] `CHANGELOG.md` — Complete Phase 2 record, explicitly listing every modified instructor file (`event.py`, `ladder_queue.py`, `sequential_eventdispatcher.py`, `logical_coProcess.py`, `coroutine_network_sim.py`, `queuing_network_async.py`), what changed, why, and which tests verify it (`docs/review_feedback.md` §3.9).
+  - [x] `CHECKLIST.md` — Mark all 6 milestones complete and reconciled with final commit hashes/summaries.
+- [x] **Gitignored Temporary Vietnamese Handoff Reports (`temp/`):**
+  - [x] `temp/HANDOFF_DESIGN_TEAM.md` — Vietnamese handoff report for the Design Team covering §7 items from `docs/review_feedback.md` (LadderQueue `floor` fix removing G17 `1024 * bucket_width >= end_time` constraint, `distributed_sequential` parity, RNG `SeedSequence` choice vs. G8, finalized G14 `end_time`/`warmup`/replications, and any deviations + justifications).
+  - [x] `temp/HANDOFF_EXAMINERS_TEAM.md` — Vietnamese handoff report for the Examiners Team summarizing Phase 2 conformance, file inventory (newly authored vs. modified instructor files per `LICENSE`), verification/validation evidence, and reproducibility steps.
 
 #### Verification Gate
-- [ ] `benchmarks/fact_check_report.py` passes 100% of checks; `report/FACT_CHECK.md` records zero unresolved discrepancies.
-- [ ] Full test suite passes after final edits; `git status` confirms `temp/HANDOFF_DESIGN_TEAM.md` and `temp/HANDOFF_EXAMINERS_TEAM.md` are ignored by `.gitignore`.
-- [ ] Commit Milestone 6 tracked changes locally on `main` using `[VERIFY] - <description>` (do **not** run `git push`).
+- [x] `benchmarks/fact_check_report.py` passes 100% of checks; `report/FACT_CHECK.md` records zero unresolved discrepancies.
+- [x] Full test suite passes after final edits; `git status` confirms `temp/HANDOFF_DESIGN_TEAM.md` and `temp/HANDOFF_EXAMINERS_TEAM.md` are ignored by `.gitignore`.
+- [x] Commit Milestone 6 tracked changes locally on `main` using `[VERIFY] - <description>` (do **not** run `git push`).
 
 ---
 
