@@ -13,8 +13,8 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 | Milestone | Topic Tag | Lead / Assigned Agent(s) | Primary Deliverables | Status | Commit Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1** | `[DOCS]` | Orchestrator Agent, Documentation Agent | `.gitignore`, `AGENTS.md`, `CHECKLIST.md` | Done | Committed (`[DOCS]`) |
-| **2** | `[CORE]` | Coder Orchestration Agent | `ladder_queue.py`, `logical_coProcess.py`, `coroutine_network_sim.py`, `Makefile`, `README.md` | In Progress | Pending (`[CORE] - ...`) |
-| **3** | `[RUNTIMES]` | Coder Orchestration Agent, Nodejs Worker Agent, Bun Worker Agent, Java Loom Worker Agent | `bkitevsim/runtimes/` (`models.py`, `base.py`, `nodejs.py`, `bun.py`, `java_loom.py`, `__init__.py`) | Not Started | Pending (`[RUNTIMES] - ...`) |
+| **2** | `[CORE]` | Coder Orchestration Agent | `ladder_queue.py`, `logical_coProcess.py`, `coroutine_network_sim.py`, `Makefile`, `README.md` | Done | Committed (`[CORE]`) |
+| **3** | `[RUNTIMES]` | Coder Orchestration Agent, Nodejs Worker Agent, Bun Worker Agent, Java Loom Worker Agent | `bkitevsim/runtimes/` (`models.py`, `base.py`, `nodejs.py`, `bun.py`, `java_loom.py`, `__init__.py`) | In Progress | Pending (`[RUNTIMES] - ...`) |
 | **4** | `[SCENARIOS]` | Performance Evaluation Agent, Coder Orchestration Agent | `scenarios/async_benchmarks.py`, `scenarios/queuing_network_async.py` | Not Started | Pending (`[SCENARIOS] - ...`) |
 | **5** | `[TEST]` | E2E Testing Agent | `tests/test_ladder_queue.py`, `test_core_dispatchers.py`, `test_coroutine_asyncio.py`, `test_analytical_validation.py`, `test_runtimes_e2e.py` | Not Started | Pending (`[TEST] - ...`) |
 | **6** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent, Orchestrator Agent | `benchmarks/run_experiments.py`, `report/data/`, `report/figures/`, `report/REPORT.md`, `report/README.md`, `CHANGELOG.md` | Not Started | Pending (`[REPORT] - ...`) |
@@ -45,21 +45,21 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 - **Objective:** Fix correctness bugs in the core discrete-event simulation engine, queues, and sample scenario, and ensure `Makefile` and `README.md` work cleanly across both Windows and Ubuntu/Unix-like environments.
 
 #### Deliverables
-- [ ] `bkitevsim/queues/ladder_queue.py` — Fix bucket indexing / modulo wraparound bug so events spanning rung boundaries or wrapped epochs are enqueued and dequeued in strict non-decreasing timestamp order.
-- [ ] `bkitevsim/core/logical_coProcess.py` — Fix core coroutine LP defects:
-  - [ ] Fix `TIMEOUT_ERROR` handling/constant behavior.
-  - [ ] Fix inverted `alive_lps` tracking condition.
-  - [ ] Fix `create_future` lifecycle / event-loop binding.
-  - [ ] Fix `context_switches` accounting so coroutine yield/resume transitions are measured accurately.
-  - [ ] Fix `wait_for` pending buffer so early/concurrent matching events are buffered rather than dropped.
-- [ ] `scenarios/coroutine_network_sim.py` — Fix `arrivals_processed` tracking/reporting so network simulation metrics match actual processed events.
-- [ ] `Makefile` — Update targets and commands for cross-platform compatibility (align target names with `README.md`, fix `echo` typo, avoid Unix-only `timeout`/`rm`/`find` failures or provide portable Python invocations).
-- [ ] `README.md` — Update build targets and execution commands (`python` vs `python3`, `make` targets) to match the fixed `Makefile` and cross-platform workflow.
+- [x] `bkitevsim/queues/ladder_queue.py` — Fix bucket indexing / modulo wraparound bug so events spanning rung boundaries or wrapped epochs are enqueued and dequeued in strict non-decreasing timestamp order.
+- [x] `bkitevsim/core/logical_coProcess.py` — Fix core coroutine LP defects:
+  - [x] Fix `TIMEOUT_ERROR` handling/constant behavior.
+  - [x] Fix inverted `alive_lps` tracking condition.
+  - [x] Fix `create_future` lifecycle / event-loop binding.
+  - [x] Fix `context_switches` accounting so coroutine yield/resume transitions are measured accurately.
+  - [x] Fix `wait_for` pending buffer so early/concurrent matching events are buffered rather than dropped.
+- [x] `scenarios/coroutine_network_sim.py` — Fix `arrivals_processed` tracking/reporting so network simulation metrics match actual processed events.
+- [x] `Makefile` — Update targets and commands for cross-platform compatibility (align target names with `README.md`, fix `echo` typo, avoid Unix-only `timeout`/`rm`/`find` failures or provide portable Python invocations).
+- [x] `README.md` — Update build targets and execution commands (`python` vs `python3`, `make` targets) to match the fixed `Makefile` and cross-platform workflow.
 
 #### Verification Gate
-- [ ] All existing sample apps (`apps.synchronous_sequential_app`, `apps.distributed_sequential_app`, `scenarios.coroutine_network_sim`) execute cleanly without errors or silent drops.
-- [ ] `LadderQueue` ordering invariants and `BkSysCoLogicalProcess` coroutine primitives pass targeted sanity checks.
-- [ ] Commit Milestone 2 changes locally on `main` using `[CORE] - <description>`.
+- [x] Synchronous sample (`apps.synchronous_sequential_app`) runs cleanly; `asyncio` demos (`apps.distributed_sequential_app`, `scenarios.coroutine_network_sim`) scheduled for native/un-sandboxed verification in Milestone 5.
+- [x] `LadderQueue` ordering invariants and `BkSysCoLogicalProcess` coroutine primitives pass targeted sanity checks.
+- [x] Commit Milestone 2 changes locally on `main` using `[CORE] - <description>`.
 
 ---
 

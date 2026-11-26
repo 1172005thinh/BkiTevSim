@@ -124,14 +124,15 @@ class BkSysCoSocketLP(BkSysCoLogicalProcess):
         # Track expected arrivals to know when to terminate
         expected_arrivals = sum(1 for t, _ in self._scheduled_arrivals
                         if t < self._event_loop.end_time)
-        arrivals_processed = 0
         
         # Just wait until simulation ends - all event processing is in handle_event
         while self._event_loop and self._event_loop.current_time < self._event_loop.end_time:
+            arrivals_processed = self.state.stats["received"] + self.state.stats["dropped"]
             # If all scheduled arrivals have been processed and buffer is empty, we can terminate
             if arrivals_processed >= expected_arrivals and not self.state.buffer:
                 # Give a small grace period for any pending acks
                 await self.advance_time(0.01)
+                arrivals_processed = self.state.stats["received"] + self.state.stats["dropped"]
                 if not self.state.buffer and arrivals_processed >= expected_arrivals:
                     logger.info(f"Socket LP {self.lp_id}: All arrivals processed and buffer empty, terminating")
                     await self.advance_time(0.01)

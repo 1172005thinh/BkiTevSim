@@ -9,21 +9,54 @@
 BkitEvsim is a simulation framework designed for system performance evaluation and simulation. Built for HCMC University of Technology (VNU-HCM) Course CO3007, this framework provides both synchronous and coroutine-based simulation capabilities with multiple dispatcher options.
 
 ### Build Targets
+
+> **Cross-Platform Note:** `Makefile` defaults to `PYTHON ?= python` (Windows). On Linux/macOS where only `python3` is available, pass `PYTHON=python3` (e.g., `make samples PYTHON=python3`).
+
 ```bash
-# Build and run all examples
+# Run all sample apps (alias: make examples)
+make samples
 make examples
 
 # Run coroutine network simulation
-make examples-coro
+make scenario-coroutine
 
 # Run distributed sequential dispatcher app
-make examples-distributed
+make app-distributed
 
 # Run simple synchronous app (no asyncio)
-make examples-sync
+make app-synchronous
+
+# Run a specific module
+make run-apps EXAMPLE=apps.synchronous_sequential_app
+
+# Run automated tests
+make test
+
+# Run reproducible benchmark experiments and generate report artifacts
+make benchmarks
+make report
+
+# Clean build and cache artifacts
+make clean
 ```
 
 ### Individual Example Commands
+
+#### Windows (`python`)
+
+```powershell
+# Network simulation (coroutine-based)
+python -m scenarios.coroutine_network_sim
+
+# Distributed sequential dispatcher (coroutine)
+python -m apps.distributed_sequential_app
+
+# Synchronous sequential dispatcher (sync)
+python -m apps.synchronous_sequential_app
+```
+
+#### Linux / macOS (`python3`)
+
 ```bash
 # Network simulation (coroutine-based)
 python3 -m scenarios.coroutine_network_sim
@@ -38,6 +71,7 @@ python3 -m apps.synchronous_sequential_app
 ## Usage Examples
 
 ### Creating a Synchronous LP
+
 ```python
 from bkitevsim.core import Event, BkSysLogicalProcess, BkSysLogicalProcessState
 
@@ -53,6 +87,7 @@ class MyLP(BkSysLogicalProcess):
 ```
 
 ### Creating a Coroutine LP
+
 ```python
 from bkitevsim.core import Event, BkSysCoLogicalProcess, BkSysLogicalProcessState
 

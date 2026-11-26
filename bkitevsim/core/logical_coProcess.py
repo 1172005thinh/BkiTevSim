@@ -156,6 +156,8 @@ class BkSysCoEventLoop:
                 coro = coro_factory()
                 task = asyncio.create_task(coro)
                 self._lp_coroutines[lp_id] = task
+                self.stats["coroutines_scheduled"] += 1
+                self.stats["context_switches"] += 1
     
     def schedule_event(self, event: Event) -> None:
         """Schedule an event for delivery at its timestamp.
@@ -180,9 +182,12 @@ class BkSysCoEventLoop:
         """Create a new PDES future.
         
         Returns:
-            A new BkSysFuture instance.
+            A new BkSysFuture instance bound to the running event loop when available.
         """
-        return BkSysFuture()
+        try:
+            return BkSysFuture(loop=asyncio.get_running_loop())
+        except RuntimeError:
+            return BkSysFuture()
     
     async def wait_for_event(self, lp_id: int, event_type: str, timeout: float = None) -> Event:
         """Coroutine wait for a specific event type.
@@ -216,7 +221,7 @@ class BkSysCoEventLoop:
             # Remove from waiters
             waiters = self._event_waiters[event_type]
             self._event_waiters[event_type] = [(lid, f) for lid, f in waiters if lid != lp_id]
-            raise EVENT_TIMEOUT_ERROR(f"Timeout waiting for event type '{event_type}'")
+            raise TIMEOUT_ERROR(f"Timeout waiting for event type '{event_type}'")
     
     async def wait_until_time(self, lp_id: int, target_time: float) -> float:
         """Coroutine wait until virtual time reaches target_time.
@@ -313,6 +318,7 @@ class BkSysCoEventLoop:
             if not future.done():
                 future.set_result(wait_time)
                 self._lp_status[lp_id] = BkSysCoLPStatus.READY
+                self.stats["context_switches"] += 1
         
         self._current_time = next_time
         return True
@@ -356,6 +362,7 @@ class BkSysCoEventLoop:
                 if lp_id == event.receiver_id and not future.done():
                     future.set_result(event)
                     self._lp_status[lp_id] = BkSysCoLPStatus.READY
+                    self.stats["context_switches"] += 1
             
             # Remove fulfilled waiters
             self._event_waiters[event.event_type] = [
@@ -435,6 +442,7 @@ class BkSysCoEventLoop:
                     if status == BkSysCoLPStatus.READY
                 ]
                 if ready_lps:
+                    self.stats["context_switches"] += len(ready_lps)
                     # After processing coroutines, elapse new events to progress time
                     for _ in range(3):
                         await asyncio.sleep(0)
@@ -445,7 +453,7 @@ class BkSysCoEventLoop:
                 if not time_advanced:
                     alive_lps = [lp_id for lp_id, status in self._lp_status.items()
                              if status != BkSysCoLPStatus.TERMINATED]
-                    if alive_lps:
+                    if not alive_lps:
                         logger.info("All LPs terminated - simulation complete")
                     else:
                         logger.warning(
@@ -634,6 +642,10 @@ class BkSysCoLogicalProcess(BkSysLogicalProcess):
         """
         if not self._event_loop:
             raise RuntimeError("Event loop not set")
+        for i, pending_event in enumerate(self._pending_events):
+            if pending_event.event_type == event_type:
+                self._pending_events.pop(i)
+                return pending_event
         return await self._event_loop.wait_for_event(self.lp_id, event_type, timeout)
     
     async def wait_until(self, target_time: float) -> float:

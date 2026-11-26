@@ -19,6 +19,7 @@ Based on the Ladder Queue data structure optimized for PDES simulations.
 from __future__ import annotations
 from typing import Generic, TypeVar, List, Optional, Dict
 from collections import defaultdict
+import math
 import threading
 
 # Binary search library
@@ -61,15 +62,15 @@ class LadderQueue(Generic[T]):
         self._size = 0
     
     def _get_bucket_index(self, timestamp: float) -> int:
-        """Calculate bucket index for a given timestamp.
+        """Calculate monotonic bucket index for a given timestamp.
         
         Args:
             timestamp: The timestamp to calculate bucket index for.
             
         Returns:
-            The bucket index for the given timestamp.
+            The monotonic bucket index for the given timestamp.
         """
-        return int(timestamp / self.bucket_width) % self.num_buckets
+        return math.floor(timestamp / self.bucket_width)
     
     def _get_bucket_min_time(self, bucket_idx: int) -> float:
         """Get the minimum timestamp for a bucket index.
@@ -168,34 +169,31 @@ class LadderQueue(Generic[T]):
             return None
 
     def pop_events_after(self, timestamp: float) -> List[T]:
-        """Get the item after timestamp.
+        """Pop and return all events strictly after the given timestamp.
         
         Args:
             timestamp: The timestamp threshold.
             
         Returns:
-            Get item.
+            List of removed events with timestamp > threshold.
         """
         with self._lock:
             removed = []
             if self._size == 0:
                 return removed
             
-            # Find buckets that might contain events after timestamp
+            # Monotonic bucket index guarantees all entries in bucket_idx > target_bucket
+            # have timestamp > threshold, and no entry in bucket_idx < target_bucket does.
             target_bucket = self._get_bucket_index(timestamp)
-            bounds = self._bucket_boundaries
             
-            # Check current bucket and all higher buckets
-            for bucket_idx in list(self._buckets.keys()):
+            for bucket_idx in sorted(self._buckets.keys()):
                 if bucket_idx > target_bucket:
-                    # All events in this bucket are after timestamp
                     bucket = self._buckets[bucket_idx]
                     for _, _, item in bucket:
                         removed.append(item)
                     self._size -= len(bucket)
                     self._drop_bucket(bucket_idx)
                 elif bucket_idx == target_bucket:
-                    # Need to check individual events in this bucket
                     bucket = self._buckets[bucket_idx]
                     new_bucket = []
                     for entry in bucket:
@@ -215,6 +213,18 @@ class LadderQueue(Generic[T]):
         """Deprecated: use pop_events_after()."""
         return self.pop_events_after(timestamp)
 
+    def _peek_min_entry(self) -> Optional[tuple]:
+        """Return the smallest (timestamp, entry_count, item) tuple, dropping empty buckets."""
+        if self._size == 0:
+            return None
+        while self._min_bucket_idx is not None:
+            idx = self._min_bucket_idx
+            bucket = self._buckets.get(idx)
+            if bucket:
+                return bucket[0]
+            self._drop_bucket(idx)
+        return None
+
     def peek(self) -> Optional[T]:
         """Return the event with the smallest timestamp without removing it.
         
@@ -222,36 +232,18 @@ class LadderQueue(Generic[T]):
             The event with the smallest timestamp, or None if queue is empty.
         """
         with self._lock:
-            if self._size == 0 or self._min_bucket_idx is None:
-                return None
-            
-            bucket = self._buckets.get(self._min_bucket_idx)
-            if bucket:
-                return bucket[0][2]
-            return None
+            entry = self._peek_min_entry()
+            return entry[2] if entry is not None else None
     
     def peek_timestamp(self) -> Optional[float]:
-        """Get the item.
+        """Return the smallest timestamp in the queue without removing its event.
         
         Returns:
-            The return item.
+            The smallest timestamp, or None if queue is empty.
         """
         with self._lock:
-            if self._size == 0 or self._min_bucket_idx is None:
-                return None
-            bucket = self._buckets.get(self._min_bucket_idx)
-            if bucket:
-                return bucket[0][0]
-            return None
-        
-            min_ts = None
-            for bucket in self._buckets.values():
-                if bucket:
-                    local_min = min(item[0] for item in bucket)
-                    if min_ts is None or local_min < min_ts:
-                        min_ts = local_min
-                        
-            return min_ts
+            entry = self._peek_min_entry()
+            return entry[0] if entry is not None else None
 
 
 
