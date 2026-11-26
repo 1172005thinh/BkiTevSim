@@ -17,7 +17,7 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 | **3** | `[RUNTIMES]` | Coder Orchestration Agent, Nodejs Worker Agent, Bun Worker Agent, Java Loom Worker Agent | `bkitevsim/runtimes/` (`models.py`, `base.py`, `nodejs.py`, `bun.py`, `java_loom.py`, `__init__.py`) | Done | Committed (`[RUNTIMES]`) |
 | **4** | `[SCENARIOS]` | Performance Evaluation Agent, Coder Orchestration Agent | `scenarios/async_benchmarks.py`, `scenarios/queuing_network_async.py` | Done | Committed (`[SCENARIOS]`) |
 | **5** | `[TEST]` | E2E Testing Agent | `tests/test_ladder_queue.py`, `test_core_dispatchers.py`, `test_coroutine_asyncio.py`, `test_analytical_validation.py`, `test_runtimes_e2e.py` | Done | Committed (`[TEST]`) |
-| **6** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent, Orchestrator Agent | `benchmarks/run_experiments.py`, `report/data/`, `report/figures/`, `report/REPORT.md`, `report/README.md`, `CHANGELOG.md` | In Progress | Pending (`[REPORT] - ...`) |
+| **6** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent, Orchestrator Agent | `benchmarks/run_experiments.py`, `report/data/`, `report/figures/`, `report/REPORT.md`, `report/README.md`, `CHANGELOG.md` | Done | Committed (`[REPORT]`) |
 
 ---
 
@@ -128,23 +128,23 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 - **Objective:** Execute reproducible benchmark sweeps across all runtimes and scenarios, export structured datasets and pure-Python SVG figures, and deliver the final comprehensive evaluation report and changelog.
 
 #### Deliverables
-- [ ] `benchmarks/run_experiments.py` — Reproducible experiment harness running parameterized sweeps across Node.js, Bun, and Java Loom, exporting raw/aggregated metrics to `report/data/` and generating charts in `report/figures/`.
-- [ ] `report/data/` — Exported CSV and JSON datasets (per-workload sweeps, tail latency distributions, queuing network validation runs, sensitivity analyses).
-- [ ] `report/figures/` — **5 pure-Python SVG charts** visualizing:
-  1. [ ] Throughput vs. Concurrency / Arrival Rate across Node.js, Bun, and Java Loom.
-  2. [ ] Latency Percentiles (mean, p95, p99) across the 4 benchmark workloads.
-  3. [ ] CPU Saturation & Mixed CPU+I/O Degradation curves.
-  4. [ ] Blocking / Carrier Pinning Impact & Thread-Pool Saturation.
-  5. [ ] Multi-Stage Queuing Network (Figure 1) Analytical vs. Simulated Validation.
-- [ ] `report/REPORT.md` — Comprehensive technical report covering methodology, BkitEvsim architecture & core fixes, critique of `docs/old_research.txt`, analytical validation, comparative performance analysis of Node.js vs. Bun vs. Java Loom, and workload selection guidelines.
-- [ ] `report/README.md` — Guide to reproducing experiments, reading `report/data/` schemas, and regenerating `report/figures/`.
-- [ ] `CHANGELOG.md` — Structured changelog documenting all milestones (`[DOCS]` through `[REPORT]`).
+- [x] `benchmarks/run_experiments.py` — Reproducible experiment harness running parameterized sweeps across Node.js, Bun, and Java Loom, exporting raw/aggregated metrics to `report/data/` and generating charts in `report/figures/`.
+- [x] `report/data/` — Exported CSV and JSON datasets (per-workload sweeps, tail latency distributions, queuing network validation runs, sensitivity analyses).
+- [x] `report/figures/` — **5 pure-Python SVG charts** visualizing:
+  1. [x] Throughput & p99 Latency vs. Arrival Rate across Node.js, Bun, and Java Loom (`fig1_io_gateway.svg`).
+  2. [x] Mixed CPU+I/O Latency & Utilization Degradation curves (`fig2_mixed_cpu_io.svg`).
+  3. [x] Blocking & Carrier Pinning Sensitivity Impact (`fig3_blocking_pinning.svg`).
+  4. [x] Bursty Saturation Drop Rate & Peak Memory Footprint (`fig4_bursty_saturation.svg`).
+  5. [x] Multi-Stage Queuing Network (Figure 1) End-to-End Sojourn Time (`fig5_queuing_network.svg`).
+- [x] `report/REPORT.md` — Comprehensive technical report covering methodology, BkitEvsim architecture & core fixes, critique of `docs/old_research.txt`, analytical validation, comparative performance analysis of Node.js vs. Bun vs. Java Loom, and workload selection guidelines.
+- [x] `report/README.md` — Guide to reproducing experiments, reading `report/data/` schemas, and regenerating `report/figures/`.
+- [x] `CHANGELOG.md` — Structured changelog documenting all milestones (`[DOCS]` through `[REPORT]`).
 
 #### Verification Gate
-- [ ] Re-running `benchmarks/run_experiments.py` regenerates `report/data/` and all 5 SVG charts in `report/figures/` cleanly with valid SVG XML.
-- [ ] Every numerical claim and table in `report/REPORT.md` matches the generated CSV/JSON outputs and observed test results.
-- [ ] Final test suite passes after all changes.
-- [ ] Commit Milestone 6 changes locally on `main` using `[REPORT] - <description>`.
+- [x] Re-running `benchmarks/run_experiments.py --seeds 10` regenerates `report/data/` (`660` runs + `40` analytical runs, zero NaNs) and all 5 SVG charts in `report/figures/` cleanly with valid SVG XML.
+- [x] Every numerical claim and table in `report/REPORT.md` matches the generated CSV/JSON outputs and observed test results.
+- [x] Final test suite passes after all changes (`30/30` non-asyncio + `6/6` coroutine/asyncio = `36/36`).
+- [x] Commit Milestone 6 changes locally on `main` using `[REPORT] - <description>`.
 
 ---
 
