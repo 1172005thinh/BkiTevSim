@@ -16,8 +16,8 @@ This checklist tracks the **Phase 2 Rework** across all 6 milestones (`[DOCS]`, 
 | **1** | `[DOCS]` | Orchestrator Agent, Documentation Agent | `AGENTS.md`, `CHECKLIST.md`, `.gitignore` (`[Tt]emp/` verified) | Done | Committed (`[DOCS]`) |
 | **2** | `[CORE]` | Coder Orchestration Agent | Hot-path optimizations & causality guard in `event.py`, `ladder_queue.py`, `sequential_eventdispatcher.py` | Done | Committed (`[CORE]`) |
 | **3** | `[MODELS]` | Coder Orchestration Agent, EL Worker Agent, KT Worker Agent, VT Worker Agent | Cleanup of legacy product files; 3-LP/6-event `bkitevsim/models/` (`config.py`, `metrics.py`, `client.py`, `io_lp.py`, `server.py`, `runner.py`, `__init__.py`); fixed `scenarios/queuing_network_async.py` (`pe5` p. 4 Jackson topology) | Done | Committed (`[MODELS]`) |
-| **4** | `[TEST]` | E2E Testing Agent | `tests/test_verification_design.py`, `tests/test_jackson_pe5.py`, updated `tests/test_coroutine_asyncio.py`, retained `tests/test_ladder_queue.py` & `tests/test_core_dispatchers.py` | In Progress | Pending (`[TEST]`) |
-| **5** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent | `benchmarks/run_phase2_experiments.py` (pilot + 1,440-run G14 grid + Table 22 + V1–V5 + 5 SVG charts), new English `report/REPORT.md`, updated `report/README.md` | Pending | Pending (`[REPORT]`) |
+| **4** | `[TEST]` | E2E Testing Agent | `tests/test_verification_design.py`, `tests/test_jackson_pe5.py`, updated `tests/test_coroutine_asyncio.py`, retained `tests/test_ladder_queue.py` & `tests/test_core_dispatchers.py` | Done | Committed (`[TEST]`) |
+| **5** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent | `benchmarks/run_phase2_experiments.py` (pilot + 1,440-run G14 grid + Table 22 + V1–V5 + 5 SVG charts), new English `report/REPORT.md`, updated `report/README.md` | In Progress | Pending (`[REPORT]`) |
 | **6** | `[VERIFY]` | Fact-Check Agent, Orchestrator Agent, Documentation Agent | `benchmarks/fact_check_report.py`, `report/FACT_CHECK.md`, finalized `README.md`, `Makefile`, `CHANGELOG.md`, `CHECKLIST.md`, `temp/HANDOFF_DESIGN_TEAM.md`, `temp/HANDOFF_EXAMINERS_TEAM.md` | Pending | Pending (`[VERIFY]`) |
 
 ---
@@ -94,25 +94,25 @@ This checklist tracks the **Phase 2 Rework** across all 6 milestones (`[DOCS]`, 
 ### Milestone 4: `[TEST]` — Phase 2 Verification & Validation Test Suite
 
 - **Assigned Agents:** E2E Testing Agent
-- **Status:** **Pending**
+- **Status:** **Done**
 - **Objective:** Implement and pass all mandatory Phase 2 verification checks (per `docs/design/main.pdf` §10 & `docs/review_feedback.md` §5), `pe5` p. 4 Jackson validation, and retained core/coroutine tests.
 
 #### Deliverables
-- [ ] `tests/test_verification_design.py` — Comprehensive design verification suite:
-  - [ ] **6 Queueing Reductions (`C1–C6c`):** 30 replications per case; expected closed-form metrics lie inside 95% CIs (`C1` M/M/1/K, `C2` M/M/c/K, `C3` Erlang B, `C4` M/M/c, `C5` M/M/$\infty$, `C6a` EL open network, `C6b` VT, `C6c` KT with large $T$).
-  - [ ] **Max Saturation Rate (Table 30):** $c=4, E[s_1]=E[s_2]=5\text{ ms}, K=200, \lambda=1\text{ req/ms}, T=32$ across $E[d] \in \{10, 40, 190\}\text{ ms}$ within $< 2\%$ of analytical ceiling (`0.1 / 0.4 / 0.4`, and `0.16 (U=0.4)` for KT at $E[d]=190\text{ ms}$).
-  - [ ] **Hand-Trace Verification (Table 11):** Deterministic 4-request trace ($t = 0, 1, 2.5, 3\text{ ms}$; $s_1=s_2=2\text{ ms}, d=5\text{ ms}, K=3$) confirming exact `E[r]`, `E[w_core]`, `E[w_thread]`, and request 4 `REJECT` for EL (`9.8333`, `0.8333`, `0`), VT (`9.0`, `0`, `0`), and KT (`11.1667`, `0`, `2.1667`).
-  - [ ] **Exact Conservation & Per-Request Identity:** `sent == completed + rejected + in_server` and `n == b + |core_queue| + |thread_queue| + n_io` at all times (light, medium, overload for EL/KT/VT from $t = 0$), plus `r == w_thread + w_core + s1 + d + s2` on every completed request.
-  - [ ] **Little's Law:** $E[n] / (X \cdot E[r]) \in [0.999, 1.001]$ across EL light load, VT medium load, and KT medium load (large $K$).
-  - [ ] **Mechanism Equivalences:** Bit-for-bit / rounding-precision match under same seed for `EL == VT (c=1)` and `KT == VT (T >= K)`.
-  - [ ] **2-Dispatcher Parity:** `sequential` and `distributed_sequential` produce identical results under the same seed.
-- [ ] `tests/test_jackson_pe5.py` — Validates fixed `scenarios/queuing_network_async.py` against slide `pe5` p. 4 analytical Jackson values ($\rho_{\text{CPU}}=0.8, \rho_{\text{Printer}}=0.3, \rho_{\text{Disk}}=0.6, \rho_{\text{IO}}=0.2, E[R] \approx 1.545\text{ s}$).
-- [ ] `tests/test_coroutine_asyncio.py` — Updated coroutine LP / `BkSysCoEventLoop` tests (aligned with Phase 2 cleanup, run on native Windows/Ubuntu outside restricted sandbox).
-- [ ] `tests/test_ladder_queue.py` & `tests/test_core_dispatchers.py` — Retained and passing after Milestone 2 core hot-path optimizations.
+- [x] `tests/test_verification_design.py` — Comprehensive design verification suite:
+  - [x] **6 Queueing Reductions (`C1–C6c`):** 30 replications per case; expected closed-form metrics lie inside 95% CIs (`C1` M/M/1/K, `C2` M/M/c/K, `C3` Erlang B, `C4` M/M/c, `C5` M/M/$\infty$, `C6a` EL open network, `C6b` VT, `C6c` KT with large $T$).
+  - [x] **Max Saturation Rate (Table 30):** $c=4, E[s_1]=E[s_2]=5\text{ ms}, K=200, \lambda=1\text{ req/ms}, T=32$ across $E[d] \in \{10, 40, 190\}\text{ ms}$ within $< 2\%$ of analytical ceiling (`0.1 / 0.4 / 0.4`, and `0.16 (U=0.4)` for KT at $E[d]=190\text{ ms}$).
+  - [x] **Hand-Trace Verification (Table 11):** Deterministic 4-request trace ($t = 0, 1, 2.5, 3\text{ ms}$; $s_1=s_2=2\text{ ms}, d=5\text{ ms}, K=3$) confirming exact `E[r]`, `E[w_core]`, `E[w_thread]`, and request 4 `REJECT` for EL (`9.8333`, `0.8333`, `0`), VT (`9.0`, `0`, `0`), and KT (`11.1667`, `0`, `2.1667`).
+  - [x] **Exact Conservation & Per-Request Identity:** `sent == completed + rejected + in_server` and `n == b + |core_queue| + |thread_queue| + n_io` at all times (light, medium, overload for EL/KT/VT from $t = 0$), plus `r == w_thread + w_core + s1 + d + s2` on every completed request.
+  - [x] **Little's Law:** $E[n] / (X \cdot E[r]) \in [0.999, 1.001]$ across EL light load, VT medium load, and KT medium load (large $K$).
+  - [x] **Mechanism Equivalences:** Bit-for-bit / rounding-precision match under same seed for `EL == VT (c=1)` and `KT == VT (T >= K)`.
+  - [x] **2-Dispatcher Parity:** `sequential` and `distributed_sequential` produce identical results under the same seed.
+- [x] `tests/test_jackson_pe5.py` — Validates fixed `scenarios/queuing_network_async.py` against slide `pe5` p. 4 analytical Jackson values ($\rho_{\text{CPU}}=0.8, \rho_{\text{Printer}}=0.3, \rho_{\text{Disk}}=0.6, \rho_{\text{IO}}=0.2, E[R] \approx 1.545\text{ s}$).
+- [x] `tests/test_coroutine_asyncio.py` — Updated coroutine LP / `BkSysCoEventLoop` tests (aligned with Phase 2 cleanup, run on native Windows/Ubuntu outside restricted sandbox).
+- [x] `tests/test_ladder_queue.py` & `tests/test_core_dispatchers.py` — Retained and passing after Milestone 2 core hot-path optimizations.
 
 #### Verification Gate
-- [ ] All non-asyncio tests and native/un-sandboxed `test_coroutine_asyncio.py` pass with 0 failures and no skipped/relaxed assertions.
-- [ ] Commit Milestone 4 changes locally on `main` using `[TEST] - <description>`.
+- [x] All non-asyncio tests and native/un-sandboxed `test_coroutine_asyncio.py` pass with 0 failures and no skipped/relaxed assertions.
+- [x] Commit Milestone 4 changes locally on `main` using `[TEST] - <description>`.
 
 ---
 

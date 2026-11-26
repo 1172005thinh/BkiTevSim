@@ -1,4 +1,4 @@
-"""Tests for BkSysCoEventLoop, AsyncRuntimeCoAdapter, and coroutine_network_sim.
+"""Tests for BkSysCoEventLoop, ModelCoAdapter, and coroutine_network_sim.
 
 Note: These tests invoke asyncio.run() via BkSysCoEventLoop and must be executed
 outside restricted sandboxes that disallow Windows loopback socketpair creation.
@@ -15,7 +15,7 @@ from bkitevsim.core import (
     Event,
     TIMEOUT_ERROR,
 )
-from scenarios.async_benchmarks import build_io_bound_gateway, run_runtime_scenario
+from bkitevsim.models import SimulationConfig, run_simulation
 from scenarios.coroutine_network_sim import create_bksys_network_sim, run_network_demo
 
 
@@ -106,32 +106,31 @@ def test_bksysco_wait_for_consumes_prebuffered_events() -> None:
     assert stats["context_switches"] > 0
 
 
-@pytest.mark.parametrize("runtime_name", ["nodejs", "bun", "java_loom"])
-def test_async_runtime_co_adapter_matches_sequential(runtime_name: str) -> None:
-    """AsyncRuntimeCoAdapter matches sequential dispatcher completed counts and throughput."""
-    workload, overrides = build_io_bound_gateway(
-        arrival_rate=120.0,
-        sim_time=4.0,
-        warmup_time=0.5,
-    )
-    seq_res = run_runtime_scenario(
-        runtime_name=runtime_name,
-        workload=workload,
-        config_overrides=overrides,
+@pytest.mark.parametrize("mechanism", ["EL", "KT", "VT"])
+def test_model_co_adapter_matches_sequential(mechanism: str) -> None:
+    """ModelCoAdapter matches sequential dispatcher completed counts and metrics."""
+    cfg = SimulationConfig(
+        mechanism=mechanism,
+        c=4,
+        T=200,
+        K=1000,
+        mean_s1=5.0,
+        mean_s2=5.0,
+        mean_d=10.0,
+        arrival_rate=0.05,
+        end_time=4000.0,
+        warmup_time=500.0,
         seed=42,
-        use_coroutine=False,
+        check_invariants=True,
     )
-    co_res = run_runtime_scenario(
-        runtime_name=runtime_name,
-        workload=workload,
-        config_overrides=overrides,
-        seed=42,
-        use_coroutine=True,
-    )
+    seq_res = run_simulation(cfg, use_coroutine=False)
+    co_res = run_simulation(cfg, use_coroutine=True)
 
-    assert co_res["completed"] > 0
-    assert abs(co_res["completed"] - seq_res["completed"]) <= 2
-    assert co_res["throughput_rps"] == pytest.approx(seq_res["throughput_rps"], rel=0.03)
+    assert co_res["total_completed"] > 0
+    assert co_res["conservation_ok"] is True
+    assert abs(co_res["completed_in_window"] - seq_res["completed_in_window"]) <= 2
+    assert co_res["X"] == pytest.approx(seq_res["X"], rel=0.03)
+    assert co_res["E_r"] == pytest.approx(seq_res["E_r"], rel=0.03)
 
 
 def test_coroutine_network_sim_regression() -> None:
