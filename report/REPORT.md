@@ -16,7 +16,7 @@ Using the **BkitEvsim** discrete-event simulator, we evaluated **Node.js** (sing
 | **2. Mixed CPU + Async I/O** (`mixed_cpu_io`) | Interleaved compute ($4.0$ ms/req) exposing HoL blocking | **Bun** (lowest $\rho$ & latency; Loom close 2nd) | Node.js saturates past $200$ rps: at $300$ rps, Node.js drops to $229.0 \pm 2.8$ rps (`p99 = 1935.48 ms`) while Bun (`71.80 ms`, $\rho = 0.252$) and Loom (`72.26 ms`, $\rho = 0.276$) sustain **$301.6 \pm 3.8$ rps** ($p = 1.8 \times 10^{-11}$). |
 | **3. Blocking & Carrier Pinning** (`blocking_and_pinning`) | Blocking syscalls (`libuv` / worker retention) & `synchronized` pinning ($p \in [0, 0.5]$ at $300$ rps) | **Node.js** (isolated `libuv` pool protects loop at $p=0.50$) | At $p=0.50$, Node.js keeps `p99 = 110.03 ± 7.25 ms` (loop $\rho=0.265$), whereas shared 4-worker/carrier pools suffer contention: Bun `p99 = 179.44 ± 34.85 ms`, Loom `p99 = 164.60 ± 36.79 ms` (carrier $\rho=0.804$). |
 | **4. Bursty Saturation** (`bursty_saturation`) | 2-state MMPP ($350$ rps base, $5\times$ bursts), finite buffer $K \in \{128, 256, 512\}$ | **Bun** (lowest drop rate & peak memory) | At $K=256$: Bun drops **$4.26 \pm 2.18\%$** (`35.92 MiB`), Loom drops $5.49 \pm 1.80\%$ (`80.00 MiB`, $+0.50$ MiB vs $K=128$), Node.js drops $14.50 \pm 5.83\%$ (`53.00 MiB`, Welch $p = 0.00317$ vs Bun). |
-| **5. Figure 1 Queuing Network** (`queuing_network_async`) | Multi-stage feedback network (`IO` $\to$ `CPU` $\to$ `Printer`/`Disk`) | **Bun** (Loom statistically tied on throughput/sojourn) | At $\lambda=180$ rps ($3.79$ mean hops): Node.js CPU saturates ($\rho=1.000$), capping throughput at $137.2$ rps (`sojourn p99 = 5546.82 ms`). Bun & Loom deliver **$179.4 \pm 3.0$ rps** (`157.69` / `161.01 ms`, $p = 4.7 \times 10^{-10}$). |
+| **5. Figure 1 Queuing Network** (`queuing_network_async`) | Multi-stage feedback network (`IO` $\to$ `CPU` $\to$ `Printer`/`Disk`) | **Bun** (Loom statistically tied on throughput/sojourn) | At $\lambda=180$ rps ($3.79$ mean hops on Bun/Loom; $3.35$ on saturated Node.js): Node.js CPU saturates ($\rho=1.000$), capping throughput at $137.2$ rps (`sojourn p99 = 5546.82 ms`). Bun & Loom deliver **$179.4 \pm 3.0$ rps** (`157.69` / `161.01 ms`, $p = 4.7 \times 10^{-10}$). |
 
 ---
 
@@ -100,7 +100,7 @@ classDiagram
 
 ## 3. Methodological Critique of Reference Article (`docs/old_research.txt`)
 
-The HackerNoon reference article (*"Myth vs. Reality: Real-World Runtime Performance of Node.js, Deno, and Bun"*) exemplifies six common benchmarking anti-patterns that our CO3007 BkitEvsim methodology explicitly eliminates:
+The HackerNoon reference article (*"Myth vs. Reality: Real-World Runtime Performance of Node.js, Deno, and Bun"*) exemplifies six common benchmarking anti-patterns that our CO3007 BkitEvsim methodology explicitly eliminates. *(Provenance note: [`docs/old_research.txt`](../docs/old_research.txt) stores only the reference URL; the six critique points below reflect secondary summaries and the project methodology framing in `AGENTS.md` rather than a local raw HTML snapshot of the article.)*
 
 | # | Flaw in `docs/old_research.txt` | BkitEvsim Resolution |
 | :-: | :--- | :--- |
@@ -120,7 +120,7 @@ The HackerNoon reference article (*"Myth vs. Reality: Real-World Runtime Perform
 1. **`LadderQueue._get_bucket_index` Wraparound Causality Fix (`bkitevsim/queues/ladder_queue.py`)**: Replaced modulo indexing `int(timestamp / self.bucket_width) % self.num_buckets` with monotonic bucket indexing `math.floor(timestamp / self.bucket_width)`, eliminating future-event timestamp wraparound into earlier buckets. Verified via `test_wraparound_causality_regression` and 500-op randomized `heapq` parity (`test_random_stress_parity_against_heapq`).
 2. **Coroutine Engine Fixes (`bkitevsim/core/logical_coProcess.py`)**: Fixed `TIMEOUT_ERROR` handling, inverted `alive_lps` tracking, `create_future` loop binding, `context_switches` accounting, and `_pending_events` buffering inside `wait_for`, plus `arrivals_processed` in `scenarios/coroutine_network_sim.py`.
 3. **Test Suite Verification**:
-   - **Non-asyncio core, analytical, & E2E suite**: `30/30` tests passed in `22.23s` inside the sandbox (`python -m pytest tests/ --ignore=tests/test_coroutine_asyncio.py -v`).
+   - **Non-asyncio core, analytical, & E2E suite**: `30/30` tests passed (`22.23s` during initial benchmark generation; `23.67s` on post-audit re-run inside the sandbox via `python -m pytest tests/ --ignore=tests/test_coroutine_asyncio.py -v`).
    - **Coroutine / `asyncio` suite (`tests/test_coroutine_asyncio.py`)**: `6/6` tests verified outside the loopback-restricted sandbox (`AsyncRuntimeCoAdapter` parity with `SequentialEventDispatcher`, `TIMEOUT_ERROR`, `_pending_events`, and `coroutine_network_sim`), giving **`36/36` passing tests**.
 
 ### Analytical Queuing Theory Validation (`summary.json`)
@@ -135,7 +135,7 @@ When dispatch/context-switch overheads are zeroed and `cpu_speed_factor = 1.0`, 
 | **$M/M/4$ Erlang-C** ($\lambda=300, \mu=100, \rho=0.75$) | Java Loom | Mean Queue Wait $W_q$ (ms) | `5.094` | `5.109 ± 0.223` | `0.28%` |
 | **$M/M/1/5$** ($\lambda=90, \mu=100, K=5$) | Node.js | Blocking / Drop Prob. $P_K$ (%) | `12.602` | `12.496 ± 0.272` | `0.84%` |
 
-Little's Law ($L = \lambda_{\text{eff}} W$) holds with `littles_law_ratio` $\in [1.003, 1.011]$ across all unsaturated steady-state runs in Scenarios 1–4.
+Little's Law ($L = \lambda_{\text{eff}} W$) holds closely across steady-state runs: `littles_law_ratio` $\in [1.003, 1.007]$ across all unsaturated zero-drop runs in Scenarios 1–3, and `littles_law_ratio` $\in [1.003, 1.036]$ when finite-buffer MMPP burst runs with admission drops in Scenario 4 ($K \in \{128, 256, 512\}$) are included (reaching `1.036` at `K=512` on Node.js due to finite-window transient burst backlog).
 
 ---
 
@@ -205,6 +205,7 @@ Workload: $\lambda = 300$ rps, `cpu_before = 0.5 ms`, `io_wait = 20.0 ms`, `cpu_
 | `0.50` | Java Loom | `42.57 ± 7.38` | `164.60 ± 36.79` | `0.804 ± 0.027` | $50\%$ pinning holds $3.0/4$ carriers, inflating `p99` by $+80\%$ |
 
 - **Key Architectural Insight**: Contrary to naive assumptions, Node.js's dedicated `libuv` thread pool *shields* the JS event loop at $p=0.50$ ($\lambda_{\text{block}}=150$ rps occupies $3.0/4$ `libuv` workers while the event loop stays at $\rho = 0.265$). In contrast, Bun's 4-worker pool and Loom's 4-carrier pool share the *same* $4$ execution slots for both CPU work and blocking/pinned I/O, causing $1.5$–$1.6\times$ higher `p99` latency at $p=0.50$ unless pool/carrier counts expand.
+- **Metric-Definition Caveat (`Util (ρ)`)**: `NodeJSRuntimeLP` reports JS event-loop CPU utilization (`0.265`, independent of `libuv` blocking), `BunRuntimeLP` reports physical CPU-core execution utilization (`_cpu_busy_workers`, staying at `0.052` even while kernel worker threads are retained blocked on syscalls), whereas `JavaLoomRuntimeLP` reports carrier-thread occupancy (`_busy_carriers`, counting both CPU execution and pinned carriers, reaching `0.500` at $p=0.30$ and `0.804` at $p=0.50$). Consequently, Bun's `0.052` reflects unblocked CPU core execution rather than worker-slot occupancy.
 
 ---
 
@@ -251,7 +252,7 @@ Topology (`scenarios/queuing_network_async.py`): `SourceLP` $\to$ `IODeviceLP` (
 | `240` | Bun | `237.9 ± 2.8` | `80.05 ± 8.21` | `333.35 ± 46.52` | `0.328` | `0.902` | `0.852` |
 | `240` | Java Loom | `237.9 ± 2.8` | `80.75 ± 8.26` | `337.45 ± 50.35` | `0.416` | `0.902` | `0.852` |
 
-- **Root Cause & Significance**: All `120` network runs satisfy exact flow conservation (`flow_conserved_all = True`), averaging `3.78`–`3.82` hops under non-saturated regimes. Because every external request visits the CPU stage $\sim 1.905$ times, Node.js hits $\rho_{\text{CPU}} = 1.000$ before $\lambda = 180$ rps ($\lambda_{\text{CPU}} \approx 343$ rps), starving downstream `PrinterLP` and `DiskLP` (`sojourn p99 = 5546.82 ms` at $180$ rps; Welch $p = 4.65 \times 10^{-10}$ vs. Bun). Bun and Loom stay under $42\%$ CPU utilization at $\lambda=240$, allowing the network to push $237.9$ rps up to the true peripheral bottlenecks (`IODeviceLP` at $\rho = 0.902$, `DiskLP` at $\rho = 0.852$).
+- **Root Cause & Significance**: All `120` network runs satisfy exact flow conservation (`flow_conserved_all = True`), averaging `3.78`–`3.82` completed hops under non-saturated regimes (2 hops per feedback cycle: `IODeviceLP` + `PrinterLP`/`DiskLP`). Under saturated Node.js at $\lambda = 180$ and $240$ rps, finite-horizon survivorship bias lowers completed `mean_hops` to `3.35` and `2.80`, respectively, because slower multi-loop requests remain in flight at `end_time = 15.0` s. Because every external request visits the CPU stage $\sim 1.905$ times, Node.js hits $\rho_{\text{CPU}} = 1.000$ before $\lambda = 180$ rps (offered CPU visit rate $\lambda_{\text{CPU}} \approx 343$ visits/s, exceeding Node.js's $\sim 280$ visits/s single-thread capacity or $\lambda_{\text{ext}} \approx 147.1$ rps), starving downstream `PrinterLP` and `DiskLP` (`sojourn p99 = 5546.82 ms` at $180$ rps; Welch $p = 4.65 \times 10^{-10}$ vs. Bun). Bun and Loom stay under $42\%$ CPU utilization at $\lambda=240$, allowing the network to push $237.9$ rps up to the true peripheral bottlenecks (`IODeviceLP` at $\rho = 0.902$, `DiskLP` at $\rho = 0.852$).
 
 ---
 

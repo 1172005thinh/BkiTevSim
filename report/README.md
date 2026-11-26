@@ -18,6 +18,12 @@ Optional CLI flags:
 ## Directory Structure
 
 - [`REPORT.md`](REPORT.md) — Comprehensive engineering evaluation report (architecture, `docs/old_research.txt` critique, V&V baselines, 5-scenario empirical analysis, and tuning guidelines).
+- [`FACT_CHECK.md`](FACT_CHECK.md) — Independent adversarial audit log verifying raw-to-summary recomputations, parameter configs, scenario tables, Welch's $t$-tests, SVG figures, metric-definition caveats, and provenance notes.
+- Re-run automated fact-check verification at any time:
+
+```bash
+python -m benchmarks.fact_check_report
+```
 - `data/`
   - [`raw_runs.csv`](data/raw_runs.csv) — Per-replication telemetry across all `660` factorial runs (`31` columns, zero `NaN`s).
   - [`summary.csv`](data/summary.csv) — Aggregated mean, sample std, and 95% Student's-$t$ CI half-width across all `66` `(scenario, factor_value, runtime)` groups.
