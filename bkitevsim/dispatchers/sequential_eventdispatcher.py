@@ -63,7 +63,7 @@ class SequentialEventDispatcher:
         }
         
         # Initialize event queue - always use LadderQueue for parallel capability
-        self.event_queue = LadderQueue[Event](bucket_width=bucket_width)
+        self.event_queue = LadderQueue[Event](bucket_width=bucket_width, thread_safe=False)
         
         # LP to queue mapping (for multi-queue variants)
         self._lp_queues: Dict[int, LadderQueue] = {}
@@ -82,7 +82,8 @@ class SequentialEventDispatcher:
         self.lps[lp.lp_id] = lp
         # Set the dispatcher's schedule_event as the LP's send_event method
         lp.send_event = self.schedule_event
-        logger.debug(f"Registered LP {lp.lp_id}")
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(f"Registered LP {lp.lp_id}")
     
     def schedule_event(self, event: Event) -> None:
         """Schedule an event for processing.
@@ -91,7 +92,8 @@ class SequentialEventDispatcher:
             event: The event to schedule.
         """
         self.event_queue.push(event)
-        logger.debug(f"Scheduled: {event}")
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(f"Scheduled: {event}")
     
     def schedule_initial_events(self) -> None:
         """Allow all LPs to schedule their initial events by calling their initialize() method."""
@@ -106,27 +108,38 @@ class SequentialEventDispatcher:
             Dictionary with simulation statistics including events_processed and wall_time.
         """
         logger.info(f"Starting sequential simulation until t={self.end_time}")
-        self.stats["start_time"] = time.perf_counter()
+        stats = self.stats
+        stats["start_time"] = time.perf_counter()
         
         # Let LPs schedule initial events
         self.schedule_initial_events()
         
+        queue_pop = self.event_queue.pop
+        lps_get = self.lps.get
+        end_time = self.end_time
+
         # Main simulation loop
-        while not self.event_queue.is_empty():
-            event = self.event_queue.pop()
+        while True:
+            event = queue_pop()
             if event is None:
                 break
             
             # Check simulation end condition
-            if event.timestamp > self.end_time:
-                logger.debug(f"Event at t={event.timestamp:.4f} exceeds end_time={self.end_time}")
+            if event.timestamp > end_time:
+                if logger.isEnabledFor(logging.DEBUG):
+                    logger.debug(f"Event at t={event.timestamp:.4f} exceeds end_time={end_time}")
                 break
+
+            if event.timestamp < self.current_time:
+                raise RuntimeError(
+                    f"Causality violation: event timestamp {event.timestamp} < current_time {self.current_time}"
+                )
             
             # Advance global time
             self.current_time = event.timestamp
             
             # Deliver event to receiver LP
-            receiver = self.lps.get(event.receiver_id)
+            receiver = lps_get(event.receiver_id)
             if receiver is None:
                 logger.warning(f"No LP found for receiver_id={event.receiver_id}, dropping event")
                 continue
@@ -137,7 +150,7 @@ class SequentialEventDispatcher:
             # Process event
             try:
                 receiver.handle_event(event)
-                self.stats["events_processed"] += 1
+                stats["events_processed"] += 1
             except Exception as e:
                 logger.error(f"Error processing event {event}: {e}")
                 raise
@@ -209,7 +222,10 @@ class DistributedEventDispatcher(SequentialEventDispatcher):
             lp: The LogicalProcess to register.
         """
         super().register_lp(lp)
-        self._lp_queues[lp.lp_id] = LadderQueue[Event](bucket_width=self.bucket_width)
+        self._lp_queues[lp.lp_id] = LadderQueue[Event](
+            bucket_width=self.bucket_width,
+            thread_safe=False,
+        )
         self._lp_next_event[lp.lp_id] = None
     
     def schedule_event(self, event: Event) -> None:
@@ -263,43 +279,59 @@ class DistributedEventDispatcher(SequentialEventDispatcher):
             Dictionary with simulation statistics including events_processed and wall_time.
         """
         logger.info(f"Starting partitioned sequential simulation until t={self.end_time}")
-        self.stats["start_time"] = time.perf_counter()
+        stats = self.stats
+        stats["start_time"] = time.perf_counter()
         
         self.schedule_initial_events()
         
+        lp_queues = self._lp_queues
+        update_next = self._update_next_event
+        find_min = self._find_min_event
+        lps_get = self.lps.get
+        end_time = self.end_time
+
         # Initialize next events
-        for lp_id in self._lp_queues:
-            self._update_next_event(lp_id)
+        for lp_id in lp_queues:
+            update_next(lp_id)
         
         while True:
-            event = self._find_min_event()
+            event = find_min()
             if event is None:
                 break
             
-            if event.timestamp > self.end_time:
+            if event.timestamp > end_time:
                 break
+
+            if event.timestamp < self.current_time:
+                raise RuntimeError(
+                    f"Causality violation: event timestamp {event.timestamp} < current_time {self.current_time}"
+                )
             
             # Pop from the LP's queue
-            queue = self._lp_queues[event.receiver_id]
+            queue = lp_queues[event.receiver_id]
             queue.pop()  # Remove the event we're processing
-            self._update_next_event(event.receiver_id)
+            update_next(event.receiver_id)
             
             self.current_time = event.timestamp
             
-            receiver = self.lps.get(event.receiver_id)
+            receiver = lps_get(event.receiver_id)
             if receiver is None:
                 continue
             
             # Synchronize LP's local virtual time to global time (event timestamp)
-            old_lvt = receiver.local_virt_time
-            receiver.set_local_virt_time(event.timestamp)
-            
-            # Log synchronization for visualization
-            logger.debug(f"SYNC: LP {event.receiver_id} LVT {old_lvt:.3f} -> {event.timestamp:.3f} (GVT={self.current_time:.3f})")
+            if logger.isEnabledFor(logging.DEBUG):
+                old_lvt = receiver.local_virt_time
+                receiver.set_local_virt_time(event.timestamp)
+                logger.debug(
+                    f"SYNC: LP {event.receiver_id} LVT {old_lvt:.3f} -> "
+                    f"{event.timestamp:.3f} (GVT={self.current_time:.3f})"
+                )
+            else:
+                receiver.set_local_virt_time(event.timestamp)
             
             try:
                 receiver.handle_event(event)
-                self.stats["events_processed"] += 1
+                stats["events_processed"] += 1
             except Exception as e:
                 logger.error(f"Error processing event {event}: {e}")
                 raise

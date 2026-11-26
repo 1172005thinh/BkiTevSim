@@ -14,11 +14,14 @@ An Event represents a timestamped message sent between Logical Processes.
 """
 from __future__ import annotations
 from dataclasses import dataclass, field
+import itertools
 from typing import Any, Optional
-import uuid
 
 
-@dataclass(order=True)
+_EVENT_ID_COUNTER = itertools.count(1)
+
+
+@dataclass(order=True, slots=True)
 class Event:
     """
     Represents a discrete event in the simulation.
@@ -39,7 +42,10 @@ class Event:
     receiver_id: int
     event_type: str
     payload: Any = field(default=None, compare=False)
-    event_id: str = field(default_factory=lambda: str(uuid.uuid4()), compare=False)
+    event_id: str = field(
+        default_factory=lambda: f"e{next(_EVENT_ID_COUNTER)}",
+        compare=False,
+    )
     
     def __post_init__(self):
         """Validate event after initialization.

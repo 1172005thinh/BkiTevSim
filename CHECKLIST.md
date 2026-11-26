@@ -14,8 +14,8 @@ This checklist tracks the **Phase 2 Rework** across all 6 milestones (`[DOCS]`, 
 | Milestone | Topic Tag | Assigned Agent(s) | Primary Deliverables | Status | Local Commit Status (`main`) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1** | `[DOCS]` | Orchestrator Agent, Documentation Agent | `AGENTS.md`, `CHECKLIST.md`, `.gitignore` (`[Tt]emp/` verified) | Done | Committed (`[DOCS]`) |
-| **2** | `[CORE]` | Coder Orchestration Agent | Hot-path optimizations & causality guard in `event.py`, `ladder_queue.py`, `sequential_eventdispatcher.py` | In Progress | Pending (`[CORE]`) |
-| **3** | `[MODELS]` | Coder Orchestration Agent, EL Worker Agent, KT Worker Agent, VT Worker Agent | Cleanup of legacy product files; 3-LP/6-event `bkitevsim/models/` (`config.py`, `metrics.py`, `client.py`, `io_lp.py`, `server.py`, `runner.py`, `__init__.py`); fixed `scenarios/queuing_network_async.py` (`pe5` p. 4 Jackson topology) | Pending | Pending (`[MODELS]`) |
+| **2** | `[CORE]` | Coder Orchestration Agent | Hot-path optimizations & causality guard in `event.py`, `ladder_queue.py`, `sequential_eventdispatcher.py` | Done | Committed (`[CORE]`) |
+| **3** | `[MODELS]` | Coder Orchestration Agent, EL Worker Agent, KT Worker Agent, VT Worker Agent | Cleanup of legacy product files; 3-LP/6-event `bkitevsim/models/` (`config.py`, `metrics.py`, `client.py`, `io_lp.py`, `server.py`, `runner.py`, `__init__.py`); fixed `scenarios/queuing_network_async.py` (`pe5` p. 4 Jackson topology) | In Progress | Pending (`[MODELS]`) |
 | **4** | `[TEST]` | E2E Testing Agent | `tests/test_verification_design.py`, `tests/test_jackson_pe5.py`, updated `tests/test_coroutine_asyncio.py`, retained `tests/test_ladder_queue.py` & `tests/test_core_dispatchers.py` | Pending | Pending (`[TEST]`) |
 | **5** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent | `benchmarks/run_phase2_experiments.py` (pilot + 1,440-run G14 grid + Table 22 + V1–V5 + 5 SVG charts), new English `report/REPORT.md`, updated `report/README.md` | Pending | Pending (`[REPORT]`) |
 | **6** | `[VERIFY]` | Fact-Check Agent, Orchestrator Agent, Documentation Agent | `benchmarks/fact_check_report.py`, `report/FACT_CHECK.md`, finalized `README.md`, `Makefile`, `CHANGELOG.md`, `CHECKLIST.md`, `temp/HANDOFF_DESIGN_TEAM.md`, `temp/HANDOFF_EXAMINERS_TEAM.md` | Pending | Pending (`[VERIFY]`) |
@@ -44,18 +44,18 @@ This checklist tracks the **Phase 2 Rework** across all 6 milestones (`[DOCS]`, 
 ### Milestone 2: `[CORE]` — Simulator Hot-Path Optimizations & Causality Guard
 
 - **Assigned Agents:** Coder Orchestration Agent
-- **Status:** **Pending**
+- **Status:** **Done**
 - **Objective:** Optimize core DES event dispatch and queue performance to handle the 1,440-run G14 grid (`end_time = 800,000 ms`) while strictly preserving non-decreasing timestamp causality and all original copyright headers (`LICENSE` RESTRICTIONS §(c) / `docs/review_feedback.md` §3.9).
 
 #### Deliverables
-- [ ] `bkitevsim/core/event.py` — Hot-path optimizations (e.g., `__slots__` / lightweight construction/comparison overhead while keeping `Event` ordering and non-negative validation invariants) with original copyright header intact.
-- [ ] `bkitevsim/queues/ladder_queue.py` — Hot-path optimizations preserving the `floor(timestamp / bucket_width)` modulo-wraparound fix and FIFO tie-breaking for equal-timestamp events (G9), with original copyright header intact.
-- [ ] `bkitevsim/dispatchers/sequential_eventdispatcher.py` — Hot-path dispatch optimizations and explicit **monotonic causality guard** (`timestamp >= current_time` / non-decreasing pop timestamp assertion) across `SequentialEventDispatcher` and `DistributedEventDispatcher`, with original copyright header intact.
+- [x] `bkitevsim/core/event.py` — Hot-path optimizations (`slots=True`, monotonic `itertools.count` ID replacing `uuid.uuid4()`) while keeping `Event` ordering and non-negative validation invariants with original copyright header intact.
+- [x] `bkitevsim/queues/ladder_queue.py` — Hot-path optimizations (`thread_safe` flag, $O(1)$ bucket-boundary check, single-item pop fast-path) preserving `floor(timestamp / bucket_width)` and FIFO tie-breaking (G9), with original copyright header intact.
+- [x] `bkitevsim/dispatchers/sequential_eventdispatcher.py` — Hot-path dispatch optimizations (`thread_safe=False`, guarded `logger.debug`, cached locals) and explicit **monotonic causality guard** (`event.timestamp >= self.current_time`) across `SequentialEventDispatcher` and `DistributedEventDispatcher`, with original copyright header intact.
 
 #### Verification Gate
-- [ ] All existing core unit tests (`tests/test_ladder_queue.py`, `tests/test_core_dispatchers.py`) pass with 0 regressions.
-- [ ] Copyright headers in every modified core file remain untouched (`LICENSE` §(c) / `docs/review_feedback.md` §3.9), and modifications are documented for `CHANGELOG.md`.
-- [ ] Commit Milestone 2 changes locally on `main` using `[CORE] - <description>`.
+- [x] All existing core unit tests (`tests/test_ladder_queue.py`, `tests/test_core_dispatchers.py`) pass (`11 passed in 0.26s`, ~8.6x speedup) with 0 regressions.
+- [x] Copyright headers in every modified core file remain untouched (`LICENSE` §(c) / `docs/review_feedback.md` §3.9), and modifications are documented for `CHANGELOG.md`.
+- [x] Commit Milestone 2 changes locally on `main` using `[CORE] - <description>`.
 
 ---
 

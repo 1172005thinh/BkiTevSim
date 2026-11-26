@@ -19,6 +19,7 @@ Based on the Ladder Queue data structure optimized for PDES simulations.
 from __future__ import annotations
 from typing import Generic, TypeVar, List, Optional, Dict
 from collections import defaultdict
+import contextlib
 import math
 import threading
 
@@ -44,12 +45,18 @@ class LadderQueue(Generic[T]):
         _entry_count: Entry counter
     """
     
-    def __init__(self, bucket_width: float = 1.0, num_buckets: int = 1024):
+    def __init__(
+        self,
+        bucket_width: float = 1.0,
+        num_buckets: int = 1024,
+        thread_safe: bool = True,
+    ):
         """Initialize the Ladder Queue.
         
         Args:
             bucket_width: Time range covered by each bucket. Defaults to 1.0.
             num_buckets: Number of buckets in the ladder (circular buffer). Defaults to 1024.
+            thread_safe: Whether to synchronize operations with an RLock. Defaults to True.
         """
         self.bucket_width = bucket_width
         self.num_buckets = num_buckets
@@ -58,7 +65,7 @@ class LadderQueue(Generic[T]):
         self._min_bucket_idx: Optional[int] = None
         self._max_bucket_idx: Optional[int] = None
         self._entry_count = 0
-        self._lock = threading.RLock()
+        self._lock = threading.RLock() if thread_safe else contextlib.nullcontext()
         self._size = 0
     
     def _get_bucket_index(self, timestamp: float) -> int:
@@ -97,24 +104,23 @@ class LadderQueue(Generic[T]):
             raise ValueError("timestamp cannot be NaN")
         
         with self._lock:
-            bucket_idx = self._get_bucket_index(item.timestamp)
+            bucket_idx = self._get_bucket_index(ts)
             bucket = self._buckets[bucket_idx]
-            
+            is_new_bucket = not bucket
+
             # Insert in timestamp order within bucket (with entry count tiebreaker)
-            entry = (item.timestamp, self._entry_count, item)
+            entry = (ts, self._entry_count, item)
             bisect.insort(bucket, entry)
-            
-            # Update min and max bucket index
-            if self._min_bucket_idx is None or bucket_idx < self._min_bucket_idx:
-                self._min_bucket_idx = bucket_idx
-            if self._max_bucket_idx is None or bucket_idx > self._max_bucket_idx:
-                self._max_bucket_idx = bucket_idx
-            
-            # Update the state bucket boundaries
-            if bucket_idx not in self._bucket_boundaries:
+
+            if is_new_bucket:
+                # Update min, max, and sorted bucket boundaries only when creating a bucket
+                if self._min_bucket_idx is None or bucket_idx < self._min_bucket_idx:
+                    self._min_bucket_idx = bucket_idx
+                if self._max_bucket_idx is None or bucket_idx > self._max_bucket_idx:
+                    self._max_bucket_idx = bucket_idx
                 bisect.insort(self._bucket_boundaries, bucket_idx)
 
-            self._entry_count += 1            
+            self._entry_count += 1
             self._size += 1
 
     def _refresh_min_max(self) -> None:
@@ -129,13 +135,17 @@ class LadderQueue(Generic[T]):
         """Remove a bucket and refresh min/max from the boundaries.
 
         Args:
-            index: The event to add to the queue.
+            idx: The bucket index to remove.
         """
         self._buckets.pop(idx, None)
 
-        i = bisect.bisect_left(self._bucket_boundaries, idx)
-        if i < len(self._bucket_boundaries) and self._bucket_boundaries[i] == idx:
-            del self._bucket_boundaries[i]
+        boundaries = self._bucket_boundaries
+        if boundaries and boundaries[0] == idx:
+            del boundaries[0]
+        else:
+            i = bisect.bisect_left(boundaries, idx)
+            if i < len(boundaries) and boundaries[i] == idx:
+                del boundaries[i]
 
         # Update min/max bucket boundaries 
         self._refresh_min_max()
@@ -158,14 +168,15 @@ class LadderQueue(Generic[T]):
                     # Bucket is empty, remove and continue
                     self._drop_bucket(idx)
                     continue
-  
+
+                if len(bucket) == 1:
+                    _, _, item = bucket.pop()
+                    self._size -= 1
+                    self._drop_bucket(idx)
+                    return item
+
                 _, _, item = bucket.pop(0)
                 self._size -= 1
-  
-                if not bucket:
-                    # After pop item, bucket might empty - drop it
-                    self._drop_bucket(idx)
-               
                 return item
             
             # Queue is empty
