@@ -81,6 +81,8 @@ class JavaLoomRuntimeLP(AsyncRuntimeLP):
 
     def _current_memory_mb(self) -> float:
         """Compute total memory: base + carrier OS stacks + virtual-thread heap frames."""
+        # Only ForkJoinPool carrier threads allocate full OS stacks (~1 MiB);
+        # parked or queued virtual threads reside as compact ~4 KiB heap continuations.
         carrier_stacks_kb = self.num_carriers * self.config.per_thread_stack_kb
         vthread_heaps_kb = self._in_system * self.config.per_task_memory_kb
         return self.config.base_memory_mb + (carrier_stacks_kb + vthread_heaps_kb) / 1024.0
@@ -109,6 +111,8 @@ class JavaLoomRuntimeLP(AsyncRuntimeLP):
 
     def _try_mount(self, now: float) -> None:
         """Mount queued virtual threads onto available ForkJoinPool carrier threads."""
+        # M:N scheduler mounts ready virtual threads onto idle OS carriers;
+        # mount_cost models lightweight user-space continuation swap overhead.
         mount_cost = max(0.0, self.config.dispatch_overhead_s)
         while self._busy_carriers < self.num_carriers and self._vthread_ready_queue:
             req, phase, ready_at = self._vthread_ready_queue.popleft()
@@ -169,12 +173,14 @@ class JavaLoomRuntimeLP(AsyncRuntimeLP):
         if req.io_wait > 0.0 or req.is_pinned_section:
             self._in_flight[req.request_id].total_service_time += req.io_wait
             if req.is_pinned_section:
-                # Carrier stays pinned and unavailable to other virtual threads for full I/O.
+                # Carrier stays pinned (_busy_carriers remains incremented) so utilization
+                # directly captures carrier-pool exhaustion under synchronized/native blocks.
                 self._pinned_carriers += 1
                 self.metrics.record_pinned(now)
                 self._schedule_self(now + req.io_wait, RuntimeEventType.BLOCKING_IO_COMPLETE, req)
             else:
-                # Unpinned I/O unmounts (parks) the virtual thread and frees the carrier.
+                # Unpinned I/O unmounts (parks) the virtual thread onto the heap and frees
+                # the carrier immediately for other ready virtual threads.
                 self._busy_carriers -= 1
                 self.metrics.record_park_unpark(now)
                 self._schedule_self(now + req.io_wait, RuntimeEventType.IO_COMPLETE, req)

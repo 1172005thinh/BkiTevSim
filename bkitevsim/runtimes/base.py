@@ -106,6 +106,8 @@ class WorkloadGeneratorLP(BkSysLogicalProcess):
         self.target_lp_id = target_lp_id
         self.workload = workload
         self.seed = seed
+        # Dedicated per-generator RNG guarantees Common Random Numbers (CRN):
+        # identical seeds yield identical arrival/demand streams regardless of runtime state.
         self._rng = np.random.default_rng(seed)
         self._next_request_id = 1
         self._mmpp_high_state = False
@@ -162,7 +164,8 @@ class WorkloadGeneratorLP(BkSysLogicalProcess):
         if mode == "poisson":
             return now + float(self._rng.exponential(1.0 / self.workload.arrival_rate))
 
-        # Exact competing-exponential jump chain for 2-state MMPP
+        # Exact competing-exponential jump chain for 2-state MMPP:
+        # at each step, race next arrival against state switch and advance clock.
         t = now
         while True:
             if self._mmpp_high_state:
@@ -190,6 +193,7 @@ class WorkloadGeneratorLP(BkSysLogicalProcess):
         if dist == "exponential":
             return float(self._rng.exponential(mean_s))
         sigma = self.workload.lognormal_sigma
+        # Shift log-space mean so E[exp(mu + sigma*Z)] = exp(mu + 0.5*sigma^2) == mean_s
         mu = math.log(mean_s) - 0.5 * sigma * sigma
         return float(self._rng.lognormal(mean=mu, sigma=sigma))
 
@@ -300,7 +304,8 @@ class AsyncRuntimeCoAdapter(BkSysCoLogicalProcess):
         self.wrapped_lp = wrapped_lp
         self._explicit_end_time = end_time
         self._step_interval = step_interval
-        # Route wrapped LP's outgoing events dynamically through adapter.send_event
+        # Route wrapped LP's outgoing events dynamically through _forward_send_event so
+        # later rebinding of adapter.send_event (e.g., by dispatchers) still propagates.
         self.wrapped_lp.send_event = self._forward_send_event
 
     def _forward_send_event(self, event: Event) -> None:

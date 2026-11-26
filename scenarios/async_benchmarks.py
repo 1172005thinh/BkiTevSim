@@ -81,6 +81,8 @@ def run_runtime_scenario(
         Dictionary containing simulation metadata and all ``MetricsCollector.summary()`` fields.
     """
     config = _build_runtime_config(runtime_name, workload, config_overrides)
+    # Size LadderQueue buckets near mean I/O duration (clamped to [1ms, 50ms]) to
+    # keep bucket populations small without proliferating empty buckets across sim_time.
     bucket_width = min(0.05, max(0.001, workload.io_wait_ms / 1000.0))
 
     sim = Simulation(
@@ -128,6 +130,8 @@ def build_io_bound_gateway(
     warmup_time: float = 2.0,
 ) -> Tuple[WorkloadSpec, Dict[str, Any]]:
     """Scenario 1: High-concurrency I/O-bound gateway with shallow CPU stages."""
+    # Calibrated with 0.3ms total CPU vs. 25ms async I/O to keep all three runtimes
+    # below CPU saturation up to ~3000 rps and isolate memory & dispatch scaling.
     spec = WorkloadSpec(
         arrival_rate=arrival_rate,
         sim_time=sim_time,
@@ -149,6 +153,8 @@ def build_mixed_cpu_io(
     warmup_time: float = 2.0,
 ) -> Tuple[WorkloadSpec, Dict[str, Any]]:
     """Scenario 2: Interleaved CPU compute bursts + async I/O pipeline."""
+    # 4.0ms total CPU/req places single-threaded Node.js capacity near ~245 rps,
+    # exposing event-loop HoL saturation well before 4-core Bun and Java Loom.
     spec = WorkloadSpec(
         arrival_rate=arrival_rate,
         sim_time=sim_time,
@@ -171,6 +177,8 @@ def build_blocking_and_pinning(
     warmup_time: float = 2.0,
 ) -> Tuple[WorkloadSpec, Dict[str, Any]]:
     """Scenario 3: Blocking syscall / libuv saturation & Loom carrier pinning stress."""
+    # Varies blocking/pinning fraction symmetrically across runtimes to contrast
+    # Node.js libuv pool queuing, Bun kernel-thread retention, and Loom pinning.
     spec = WorkloadSpec(
         arrival_rate=arrival_rate,
         sim_time=sim_time,
@@ -193,6 +201,8 @@ def build_bursty_saturation(
     warmup_time: float = 3.0,
 ) -> Tuple[WorkloadSpec, Dict[str, Any]]:
     """Scenario 4: MMPP bursty traffic with finite admission capacity K."""
+    # 5x burst intervals push transient demand above single-loop capacity while
+    # finite K=max_queue_size exposes drop-rate and tail-latency divergence.
     spec = WorkloadSpec(
         arrival_rate=arrival_rate,
         sim_time=sim_time,

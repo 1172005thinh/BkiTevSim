@@ -126,6 +126,7 @@ class BunRuntimeLP(AsyncRuntimeLP):
             self._cpu_busy_workers += 1
 
             ctx_cost = 0.0
+            # Trigger OS preemption overhead only when runnable workers exceed physical cores
             if self._cpu_busy_workers > self.num_cores:
                 ctx_cost = self.config.ctx_switch_overhead_s
                 self.metrics.record_context_switch(now)
@@ -153,7 +154,8 @@ class BunRuntimeLP(AsyncRuntimeLP):
 
         if req.io_wait > 0.0 or req.is_blocking_syscall:
             if req.is_blocking_syscall:
-                # Blocking syscall yields the CPU core but holds the kernel thread.
+                # Blocking syscall yields the CPU core (_cpu_busy_workers) while sleeping,
+                # but retains the kernel worker thread (_busy_workers) until completion.
                 self._cpu_busy_workers -= 1
                 io_dur = req.io_wait + self.config.ctx_switch_overhead_s
                 self.metrics.record_context_switch(now)
@@ -164,7 +166,8 @@ class BunRuntimeLP(AsyncRuntimeLP):
                     req,
                 )
             else:
-                # Non-blocking native async I/O immediately frees the worker thread.
+                # Non-blocking native async I/O (io_uring/epoll/kqueue) releases both
+                # the CPU core and kernel worker immediately so queued tasks can run.
                 self._busy_workers -= 1
                 self._cpu_busy_workers -= 1
                 state.total_service_time += req.io_wait
@@ -266,6 +269,8 @@ class BunRuntimeLP(AsyncRuntimeLP):
 
     def _update_metrics_state(self, now: float) -> None:
         """Flush time-weighted state integrals to MetricsCollector."""
+        # Track CPU-executing workers (_cpu_busy_workers) rather than sleeping blocked
+        # kernel threads (_busy_workers) so utilization reflects physical core busyness.
         self.metrics.update_state(
             now=now,
             queue_len=len(self._ready_queue),

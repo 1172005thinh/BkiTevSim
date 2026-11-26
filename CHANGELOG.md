@@ -2,6 +2,13 @@
 
 All notable changes and milestone deliverables for CO3007 System Performance Evaluation (`main` branch).
 
+## [DOCS] — Architectural & DES Invariant Inline Comments
+- Added concise, high-signal inline architectural and DES invariant comments (with AST-verified zero behavioral changes) across `bkitevsim/queues/ladder_queue.py`, `bkitevsim/core/logical_coProcess.py`, `bkitevsim/runtimes/` (`models.py`, `base.py`, `nodejs.py`, `bun.py`, `java_loom.py`), `scenarios/` (`async_benchmarks.py`, `queuing_network_async.py`), and `benchmarks/run_experiments.py`.
+
+## [VERIFY] — Fact-Check Audit & Report Discrepancy Fixes
+- Added `benchmarks/fact_check_report.py` (`3,665` automated recomputation, parameter, table, prose, and SVG consistency checks) and published `report/FACT_CHECK.md`.
+- Corrected Little's Law bounds (`[1.003, 1.007]` zero-drop S1–S3; `[1.003, 1.036]` incl. S4), added Scenario 3 `Util (ρ)` metric-definition caveat (Bun CPU-core utilization vs. Loom carrier occupancy), clarified Scenario 5 `mean_hops` survivorship bias, and added external provenance notes for `docs/old_research.txt` in `report/REPORT.md` and `report/README.md`.
+
 ## [REPORT] — Experiment Runner, Visualizations & Evaluation Report
 - Added `benchmarks/__init__.py` and `benchmarks/run_experiments.py` executing 10-seed Common Random Numbers (CRN) factorial sweeps (`660` simulation runs + `40` analytical validation runs in `95.99s`), computing 95% Student's-t confidence intervals and pairwise Welch's t-tests via `numpy`/`scipy`/`pandas`.
 - Exported reproducible datasets to `report/data/` (`raw_runs.csv`, `summary.csv`, `summary.json`) with zero missing values.

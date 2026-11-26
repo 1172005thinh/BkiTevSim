@@ -184,6 +184,8 @@ class BkSysCoEventLoop:
         Returns:
             A new BkSysFuture instance bound to the running event loop when available.
         """
+        # Explicitly bind to the active asyncio loop when inside _run_async;
+        # outside an active loop (e.g., synchronous unit tests), fall back to default.
         try:
             return BkSysFuture(loop=asyncio.get_running_loop())
         except RuntimeError:
@@ -218,7 +220,7 @@ class BkSysCoEventLoop:
             return event
         except TIMEOUT_ERROR:
             self._lp_status[lp_id] = BkSysCoLPStatus.READY
-            # Remove from waiters
+            # Purge stale waiter entries on timeout so future events never resolve a dead future
             waiters = self._event_waiters[event_type]
             self._event_waiters[event_type] = [(lid, f) for lid, f in waiters if lid != lp_id]
             raise TIMEOUT_ERROR(f"Timeout waiting for event type '{event_type}'")
@@ -453,6 +455,8 @@ class BkSysCoEventLoop:
                 if not time_advanced:
                     alive_lps = [lp_id for lp_id, status in self._lp_status.items()
                              if status != BkSysCoLPStatus.TERMINATED]
+                    # Empty alive_lps means every LP exited cleanly; non-empty indicates
+                    # LPs are still blocked on events/timers that will never fire.
                     if not alive_lps:
                         logger.info("All LPs terminated - simulation complete")
                     else:
@@ -642,6 +646,8 @@ class BkSysCoLogicalProcess(BkSysLogicalProcess):
         """
         if not self._event_loop:
             raise RuntimeError("Event loop not set")
+        # Drain matching events delivered to handle_event before wait_for was awaited
+        # so early/same-timestamp messages are not stranded in _pending_events.
         for i, pending_event in enumerate(self._pending_events):
             if pending_event.event_type == event_type:
                 self._pending_events.pop(i)

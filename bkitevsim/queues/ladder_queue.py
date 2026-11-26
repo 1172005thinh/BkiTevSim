@@ -70,6 +70,9 @@ class LadderQueue(Generic[T]):
         Returns:
             The monotonic bucket index for the given timestamp.
         """
+        # Avoid `% self.num_buckets`: modulo wraparound maps t >= num_buckets * bucket_width
+        # back onto lower indices, causing future events to pop before earlier ones.
+        # Unbounded floor indexing in the sparse `_buckets` dict preserves epoch causality.
         return math.floor(timestamp / self.bucket_width)
     
     def _get_bucket_min_time(self, bucket_idx: int) -> float:
@@ -217,6 +220,8 @@ class LadderQueue(Generic[T]):
         """Return the smallest (timestamp, entry_count, item) tuple, dropping empty buckets."""
         if self._size == 0:
             return None
+        # Empty buckets left behind by pop_events_after or prior pops would stall
+        # _min_bucket_idx; pruning them advances _min_bucket_idx to the next live bucket.
         while self._min_bucket_idx is not None:
             idx = self._min_bucket_idx
             bucket = self._buckets.get(idx)

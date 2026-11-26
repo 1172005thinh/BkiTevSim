@@ -115,9 +115,12 @@ class NodeJSRuntimeLP(AsyncRuntimeLP):
 
     def _try_dispatch_loop(self, now: float) -> None:
         """Dispatch next microtask (priority) or macrotask if the event loop is idle."""
+        # Single-threaded JS event loop: any running CPU burst causes Head-of-Line (HoL)
+        # blocking for all queued microtasks and macrotasks until it completes.
         if self._loop_busy:
             return
 
+        # Drain microtasks (post-I/O continuations) strictly before macrotasks (new arrivals)
         if self._microtask_queue:
             req, ready_at = self._microtask_queue.popleft()
             is_microtask = True
@@ -161,6 +164,7 @@ class NodeJSRuntimeLP(AsyncRuntimeLP):
 
         if req.io_wait > 0.0 or req.is_blocking_syscall:
             if req.is_blocking_syscall:
+                # Blocking syscalls offload to the bounded libuv worker pool, freeing the JS loop
                 self.metrics.record_libuv_offload(now)
                 if self._libuv_busy < self.libuv_pool_size:
                     self._start_libuv_task(now, req, enqueued_at=now)
@@ -168,6 +172,7 @@ class NodeJSRuntimeLP(AsyncRuntimeLP):
                     state.enqueued_at = now
                     self._libuv_queue.append((req, now))
             else:
+                # Non-blocking epoll/kqueue I/O runs concurrently with zero thread-pool contention
                 state.total_service_time += req.io_wait
                 self.send_event(
                     Event(
@@ -179,6 +184,8 @@ class NodeJSRuntimeLP(AsyncRuntimeLP):
                     )
                 )
         else:
+            # With zero overheads, zero I/O, cpu_after_io==0, and cpu_speed_factor==1.0,
+            # _complete_request exits here immediately, reducing the loop to M/M/1 (or M/M/1/K).
             if req.cpu_after_io > 0.0:
                 state.enqueued_at = now
                 self._microtask_queue.append((req, now))

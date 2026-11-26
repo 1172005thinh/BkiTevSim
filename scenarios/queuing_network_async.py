@@ -214,6 +214,8 @@ class MM1StageLP(BkSysLogicalProcess):
         req.metadata["hops"] = req.metadata.get("hops", 0) + 1
         req.metadata["stage_arrival_time"] = now
         if self.sample_cpu_demands:
+            # Reset req.arrival_time to CPU stage entry while keeping metadata["origin_arrival_time"]
+            # intact so CPU MetricsCollector measures per-visit sojourn without double-counting loops.
             req.arrival_time = now
             req.cpu_before_io = float(self._rng.exponential(self.cpu_before_ms / 1000.0))
             req.io_wait = float(self._rng.exponential(self.io_wait_ms / 1000.0))
@@ -416,6 +418,10 @@ def run_queuing_network_scenario(
         blocking_prob=0.10,
         pinning_prob=0.10,
     )
+    # Figure 1 Jackson feedback loop probabilities:
+    # p_feedback_total = 0.25 (Printer) + 0.75 * 0.30 (Disk->I/O) = 0.475,
+    # yielding V_IO = V_CPU = 1 / (1 - 0.475) = 1.9048 CPU visits/job and
+    # 2 * V_CPU = 3.8095 stage hops/job (2 hops per I/O->CPU->Printer/Disk cycle).
     cpu_lp = create_runtime_lp(runtime_name, lp_id=3, config=cpu_cfg, next_lp_id=4)
     router_lp = ProbabilisticRouterLP(
         lp_id=4,
@@ -464,6 +470,8 @@ def run_queuing_network_scenario(
     }
     sim.run()
 
+    # Exact flow conservation invariant across [0, sim_time]: every zero-delay stage
+    # transition occurs instantaneously, so no job sits "on the wire" at sim_time.
     generated = source_lp.generated
     completed = sink_lp.total_completed
     dropped = cpu_lp.metrics.total_dropped

@@ -91,6 +91,8 @@ class ReplicationTask:
 
 def _build_experiment_tasks(seeds: int) -> List[ReplicationTask]:
     """Enumerate all factorial experiment replications using CRN seeds."""
+    # Contiguous CRN seeds (1000..1000+seeds-1) are shared across all three runtimes
+    # at each factor point so paired runtime comparisons face identical arrival traces.
     seed_list = [1000 + i for i in range(seeds)]
     sweep_defs: List[Tuple[str, str, Sequence[float]]] = [
         ("io_bound_gateway", "arrival_rate", (200.0, 500.0, 1000.0, 2000.0, 3500.0)),
@@ -421,6 +423,7 @@ def _summarize_dataframe(raw_df: pd.DataFrame) -> Tuple[pd.DataFrame, Dict[str, 
 
     for (scenario, factor_name, factor_value, runtime), grp in grouped:
         n = len(grp)
+        # Two-sided 95% Student's-t critical value (df = n - 1) for finite-replication CIs
         t_crit = float(stats.t.ppf(0.975, df=n - 1)) if n > 1 else 0.0
         row: Dict[str, Any] = {
             "scenario": scenario,
@@ -468,6 +471,8 @@ def _welch_pair(a: np.ndarray, b: np.ndarray) -> Dict[str, Any]:
     std_b = float(np.std(b, ddof=1)) if b.size > 1 else 0.0
 
     if std_a <= 1e-12 and std_b <= 1e-12:
+        # Guard degenerate zero-variance pairs (e.g., 0% drops across all seeds)
+        # where scipy.stats.ttest_ind would otherwise emit NaN due to 0/0.
         if math.isclose(mean_a, mean_b, rel_tol=1e-12, abs_tol=1e-12):
             return {
                 "mean_a": mean_a,
@@ -698,6 +703,8 @@ def _plot_line_panel(
         y_hi_val = float(exp_hi)
 
         def map_y(val: float) -> float:
+            # SVG y-axis grows downward from top (py) to bottom (py + ph),
+            # so normalized fraction frac in [0, 1] is inverted from (py + ph).
             lv = math.log10(max(val, 10.0 ** exp_lo))
             frac = (lv - y_lo_val) / (y_hi_val - y_lo_val)
             return py + ph - frac * ph
@@ -707,10 +714,12 @@ def _plot_line_panel(
         y_lo_val, y_hi_val, y_ticks = _nice_ticks(raw_min, raw_max, count=5)
 
         def map_y(val: float) -> float:
+            # Invert data-space fraction for downward-growing SVG y coordinates
             frac = (val - y_lo_val) / (y_hi_val - y_lo_val)
             return py + ph - frac * ph
 
     def map_x(val: float) -> float:
+        # Linearly project domain [x_lo, x_hi] onto SVG panel [px, px + pw]
         return px + ((val - x_lo) / (x_hi - x_lo)) * pw
 
     # Panel title and border
@@ -1090,6 +1099,8 @@ def run_all_experiments(
         f"({seeds} CRN seeds, workers={workers})...",
         flush=True,
     )
+    # Execute independent DES replications sequentially when workers <= 1 (e.g., restricted
+    # sandboxes or debugging) or across OS worker processes via ProcessPoolExecutor.
     if workers <= 1:
         raw_rows = [_execute_single_task(t) for t in tasks]
         print("[BkitEvsim] Running analytical baseline verifications (M/M/1, M/M/c, M/M/1/K)...", flush=True)

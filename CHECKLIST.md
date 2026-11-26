@@ -145,6 +145,8 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 - [x] Every numerical claim and table in `report/REPORT.md` matches the generated CSV/JSON outputs and observed test results.
 - [x] Final test suite passes after all changes (`30/30` non-asyncio + `6/6` coroutine/asyncio = `36/36`).
 - [x] Commit Milestone 6 changes locally on `main` using `[REPORT] - <description>`.
+- [x] Post-report Fact-Check Audit (`[VERIFY]`): `benchmarks/fact_check_report.py` (`3,665/3,665` checks passing), `report/FACT_CHECK.md`, and `report/REPORT.md` accuracy & caveat fixes committed.
+- [x] Architectural & DES Invariant Comments (`[DOCS]`): AST-verified comments added across all 10 core/runtime/scenario/benchmark modules (`36/36` tests + `3,665/3,665` fact-check passing).
 
 ---
 

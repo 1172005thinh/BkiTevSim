@@ -77,9 +77,9 @@ class RuntimeConfig:
     Attributes:
         name: Runtime identifier (``"nodejs"``, ``"bun"``, or ``"java_loom"``).
         num_cores: Logical CPU core count available to the runtime.
-        max_queue_size: Maximum in-system capacity ``K``. When
-            ``active_in_system >= max_queue_size``, arriving requests are dropped.
-            ``None`` denotes unbounded admission capacity.
+        max_queue_size: Total in-system capacity ``K`` (in-service + queued).
+            Arrivals finding ``active_in_system >= max_queue_size`` are dropped,
+            matching finite-buffer ``M/M/1/K`` semantics. ``None`` is unbounded.
         dispatch_overhead_ms: Per-event / task scheduling overhead (milliseconds).
         ctx_switch_overhead_ms: Context-switch / mount-unmount overhead (milliseconds).
         cpu_speed_factor: Multiplier applied to CPU burst demands (< 1.0 is faster).
@@ -241,6 +241,8 @@ class MetricsCollector:
 
     def _integrate_until(self, target_t: float) -> None:
         """Accumulate time-weighted state areas over [max(last_t, warmup), target_t]."""
+        # Clip integration start to warmup_time so initial transient occupancy is excluded
+        # from steady-state averages even when state updates span across warmup_time.
         start = max(self._last_t, self.warmup_time)
         if target_t > start:
             dt = target_t - start
@@ -380,6 +382,7 @@ class MetricsCollector:
             (self._area_memory_mb / window) if window > 0.0 else self.base_memory_mb
         )
 
+        # Little's Law sanity ratio: L / (lambda_eff * W) approaches 1.0 in steady state
         if throughput_rps > 0.0 and resp_mean > 0.0:
             littles_law_ratio = avg_in_system / (throughput_rps * (resp_mean / 1000.0))
         else:
