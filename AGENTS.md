@@ -1,144 +1,101 @@
-# AGENTS.md — BkitEvsim Project Rules, Architecture & Evaluation Guide
+# AGENTS.md — BkitEvsim Project Engineering Guide
 
 **Course**: CO3007 — System Performance Evaluation (VNU-HCM)  
-**Framework**: `BkitEvsim` (`bkitevsim/`)  
-**Target**: Discrete-Event Simulation (DES) & Performance Evaluation of **Node.js**, **Bun**, and **Java Loom**
+**Authoritative Specs**: `docs/design/main.pdf` (Phase 1 Design), `docs/review_feedback.md` (Design Review), `LICENSE`, `PROMPT.md`
 
 ---
 
-## 1. Project Mission & Scope
+## 1. Three Distinct Roles (Never Conflate)
 
-Per `PROMPT.md`, `docs/docs.pdf`, and Professor Nguyen Phuong Duy's HK261 forum clarifications (`docs/thread.html`), this project uses the Python-based **BkitEvsim** DES framework to **model, simulate, and evaluate three asynchronous runtime architectures**:
-
-1. **Node.js** — Event-loop architecture: single-threaded JS execution loop + microtask/macrotask queues + `libuv` thread pool for blocking/async I/O.
-2. **Bun** — Multi-kernel-thread + low-overhead native I/O architecture (Zig runtime + JavaScriptCore / JSC).
-3. **Java Loom** — Multi-virtual-thread (`M:N`) architecture: lightweight virtual threads scheduled onto `ForkJoinPool` carrier threads, including carrier-thread pinning under synchronized/native calls.
-
-> **Critical Distinction**: Distinguish the **real target runtimes** (Node.js, Bun, Java Loom architectural behaviors under study) from the **Python DES simulator** (`bkitevsim`) modeling them via `SequentialEventDispatcher`, `DistributedEventDispatcher`, or `BkSysCoEventLoop`. Queuing network models (e.g., `docs/docs.pdf` Figure 1: `Source -> I/O-Device (mu4) -> CPU (mu1) -> Printer (mu2) / Disk (mu3) -> Sink` with feedback loops, and Reference Design: Arrival Event, Server with `sys_op`/`process_op`, Processing Event) serve as background building blocks and **analytical validation baselines**, not the sole deliverable.
+1. **Real Systems** (`Node.js` / `Python asyncio`, `Tomcat` / `Python 3.13` free-threaded, `Java 24+` virtual threads JEP 491): Background reference and §11 validation targets only.
+2. **Simulation Tool** (`bkitevsim` DES core: `Event`, `BkSysLogicalProcess`, `SequentialEventDispatcher`, `DistributedEventDispatcher`, `LadderQueue`, `BkSysCoEventLoop`): Provided Python DES framework. `BkSysCoEventLoop` uses `asyncio` internally as a tool implementation detail — **NOT** the `EL` model under evaluation.
+3. **DES Models** (target `bkitevsim/models/`, replacing product-named `bkitevsim/runtimes/`): Our 3-LP, 6-event model implementing mechanisms `EL`, `KT`, and `VT` in virtual milliseconds (`ms`) and `request/ms`.
 
 ---
 
-## 2. Verified Codebase Architecture
+## 2. Codebase Map
 
-The framework maps to the 4-layer DES architecture in `docs/docs.pdf` (Figure 3: Configuration & Setup, Application Layer, Core Dispatcher + Priority Queue/`LadderQueue`, Infrastructure Services; Figures 4 & 5: Event loop):
-
-- **Core (`bkitevsim/core/`)**:
-  - `__init__.py` — Exports core primitives (`Event`, `BkSysLogicalProcess`, `BkSysLogicalProcessState`, `Simulation`, `SimulationOptions`, `BkSysCoLPStatus`, `PriorityQueue`, `BkSysCoEventLoop`, `BkSysCoLogicalProcess`, `BkSysFuture`, `FIRST_COMPLETED`, `FIRST_EXCEPTION`, `ALL_COMPLETED`, `TIMEOUT_ERROR`).
-  - `event.py` — `Event` dataclass (ordered by `timestamp`, `sender_id`, `receiver_id`, `event_type`, `payload`, `event_id`) and `create_event(...)`. Validates non-negative `timestamp` and LP IDs.
-  - `logical_process.py` — `BkSysLogicalProcess` (abstract `initialize()`, `handle_event(event)`, `send_event(event)`, `elapse_virt_time(delta)`, `set_local_virt_time(...)`, `finalize()`) and `BkSysLogicalProcessState`.
-  - `logical_coProcess.py` — Coroutine DES layer: `BkSysCoLogicalProcess`, `BkSysCoEventLoop`, `BkSysCoLPStatus` (`READY`, `WAITING_EVENT`, `WAITING_TIME`, `SUSPENDED`, `TERMINATED`), `BkSysFuture`.
-  - `simulation.py` — `Simulation` and `SimulationOptions` (`end_time`, `dispatcher`, `bucket_width`, `model_params`). Auto-selects `BkSysCoEventLoop` when any LP is a `BkSysCoLogicalProcess`; otherwise selects `SequentialEventDispatcher` (`"sequential"`) or `DistributedEventDispatcher` (`"distributed_sequential"`).
-- **Dispatchers (`bkitevsim/dispatchers/`)**:
-  - `sequential_eventdispatcher.py` — `SequentialEventDispatcher` (central `LadderQueue`) and `DistributedEventDispatcher` (per-LP partitioned `LadderQueue` selecting global minimum timestamp).
-- **Queues (`bkitevsim/queues/`)**:
-  - `ladder_queue.py` — `LadderQueue` (`push`, `pop`, `peek`, `peek_timestamp`, `pop_events_after`).
-  - `priority_queue.py` — `PriorityQueue` wrapper delegating `Event` objects to `LadderQueue` and non-`Event` items to `heapq`.
-- **Samples & Scenarios**:
-  - `apps/synchronous_sequential_app.py` — Synchronous `BkSysLogicalProcess` + `SequentialEventDispatcher` (no `asyncio`).
-  - `apps/distributed_sequential_app.py` — Coroutine `BkSysCoLogicalProcess` + `BkSysCoEventLoop`.
-  - `scenarios/coroutine_network_sim.py` — Push-based Socket/App coroutine simulation.
-
-### Approved Framework Bug Fixes
-- Professor explicitly approved fixing bugs in `bkitevsim` (`docs/thread.html`, Posts 12–13), specifically the **`LadderQueue._get_bucket_index` modulo wraparound causality bug** (`int(timestamp / self.bucket_width) % self.num_buckets` wraps future timestamps above `num_buckets * bucket_width` into lower bucket indices, causing out-of-order pops and causality violations). Any framework fix must be verified with unit/regression tests.
+- `bkitevsim/core/` — `event.py`, `logical_process.py`, `logical_coProcess.py`, `simulation.py`.
+- `bkitevsim/dispatchers/` — `sequential_eventdispatcher.py` (`SequentialEventDispatcher`, `DistributedEventDispatcher`).
+- `bkitevsim/queues/` — `ladder_queue.py`, `priority_queue.py`.
+- `bkitevsim/models/` *(Phase 2 target)* — Unified 3-LP model (`ClientLP`, `ServerLP`, `IOLP`), 6 events, metrics collector.
+- `benchmarks/` & `scenarios/` — Experiment runner, verification/validation drivers, and `scenarios/queuing_network_async.py`.
+- `tests/` & `report/` — Unit/V&V test suites, `report/REPORT.md`, `report/FACT_CHECK.md`, CSV/JSON/SVG outputs.
 
 ---
 
-## 3. Core DES Invariants (Mandatory)
+## 3. 3-LP, 6-Event Architecture & Mechanism Rules (Table 8, Feedback §4.1–4.2)
 
-Every model, dispatcher, and experiment MUST uphold these invariants:
+### Logical Processes & Events
+| LP | Responsibility | Receives | Sends |
+| :--- | :--- | :--- | :--- |
+| `ClientLP` | Generates arrivals (open-loop Poisson, deterministic trace, or optional closed-loop `(N, Z)`) via 4 independent RNG streams `np.random.SeedSequence(seed).spawn(4)` (`arrivals`, `s1`, `d`, `s2`, G8); computes `r = t_RESPONSE - t_REQUEST` | `RESPONSE`, `REJECT` (+ internal `GENERATE_ARRIVAL`) | `REQUEST` |
+| `ServerLP` | Unified class (`mechanism in {"EL", "KT", "VT"}`, `K=1000`); enforces admission, thread/core queues, and CPU execution | `REQUEST`, `CPU_DONE` (self-event), `IO_DONE` | `CPU_DONE`, `IO_REQ`, `RESPONSE`, `REJECT` |
+| `IOLP` | $M/M/\infty$ network I/O delay `d` (`at = now + d`), zero queueing (G4) | `IO_REQ` | `IO_DONE` |
 
-1. **Monotonic Causality**:
-   - Events must be dispatched in strict non-decreasing `timestamp` order.
-   - An LP must never schedule an event with `timestamp < current_time` (or `< local_virt_time`). `Event.__post_init__` enforces `timestamp >= 0`, and `elapse_virt_time(delta)` enforces `delta >= 0`.
-2. **Virtual Time vs. Wall-Clock Time Separation**:
-   - All simulated system metrics (response time, queueing wait, service time, throughput, utilization) MUST use **simulation virtual time** (`event.timestamp`, `local_virt_time`, `current_time`).
-   - Python host **wall-clock time** (`time.perf_counter()` stored in `stats["wall_time"]`) measures simulator execution cost only and MUST NOT be mixed into simulated latency/throughput metrics.
-   - Note: `BkSysCoLogicalProcess.wait_for(..., timeout=...)` passes `timeout` to `asyncio.wait_for` (wall-clock seconds); use `wait_until(...)` / `advance_time(...)` for virtual-time delays.
-3. **Deterministic Seeding**:
-   - Use explicit, per-replication `numpy.random.default_rng(seed)` generators (never unseeded global `random` or `np.random`). Record all seeds so runs are 100% reproducible and support Common Random Numbers (CRN) across the 3 architectures.
-4. **Steady-State Warmup Trimming**:
-   - Discard initial transient (warmup) observations before computing steady-state statistics (mean, p95/p99 tail latency, throughput, utilization).
-   - Run multiple independent replications and report sample means alongside confidence intervals (e.g., 95% CI).
+### Mechanism Comparison (Table 8 — Only Difference Is What Is Held During I/O)
+| Mechanism | Cores `c` | Threads `T` | Queues (All FIFO, G3) | Held During I/O | Phase 2 CPU Placement |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **EL** | `1` | N/A | Single `core_queue` | Neither core nor thread (no `libuv` pool, G18) | Back of `core_queue` (no microtask priority, G3) |
+| **KT** | `4` | `200` | `thread_queue` + `core_queue` | **1 OS thread** (`REQUEST` to `RESPONSE`); releases core | Back of `core_queue` (keeps held thread `u`) |
+| **VT** | `4` | N/A | Single `core_queue` | Neither carrier nor thread (zero pinning, JEP 491, G10) | Back of `core_queue` |
 
----
-
-## 4. 10-Step Evaluation Methodology (`docs/docs.pdf`)
-
-All performance studies in `report/REPORT.md` follow the CO3007 10-step process:
-
-1. **Define system goals** — Compare concurrency/I-O scalability, tail latency, and saturation behavior across Node.js, Bun, and Java Loom under controlled DES workloads.
-2. **Identify services and outcomes** — Request arrival -> admission/queueing -> CPU/JS/bytecode execution -> async/blocking I/O -> completion or drop/timeout/pinning degradation.
-3. **Select metrics** — Throughput (req/virt-s), mean & tail latency (`p50`, `p95`, `p99`), queueing wait time, resource utilization (`CPU`, `libuv` pool, carrier threads), drop/timeout rate, HoL blocking & pinning overhead.
-4. **List parameters** — System parameters (core count, `libuv` pool size, JSC/Zig worker threads, Loom `ForkJoinPool` parallelism, queue capacities, context-switch & pinning overheads) and workload parameters (arrival rate `λ`, service distributions, CPU-vs-I/O mix, blocking ratio).
-5. **Identify study factors** — Vary key factors systematically (offered load `ρ`, concurrency level, I/O-bound vs. mixed CPU+I/O vs. blocking/pinning fraction, thread-pool/carrier count).
-6. **Choose evaluation technique** — Discrete-Event Simulation via `BkitEvsim`, cross-checked against analytical queueing theory baselines.
-7. **Select workload** — Representative synthetic + realistic request traces (Poisson/bursty arrivals, heterogeneous CPU/I-O stages, blocking/synchronized edge cases)—never single-endpoint "Hello World" only.
-8. **Design experiments** — Full/fractional factorial designs with fixed CRN seeds, warmup trimming, and sufficient replications for tight confidence intervals.
-9. **Analyze data** — Statistical comparison (95% CIs, paired differences / ANOVA / hypothesis tests, saturation knees, tail-latency divergence).
-10. **Present results** — Clear tables, charts, and architectural trade-off analysis in `report/REPORT.md`.
+- **Zero Invented Constants (G11, G20)**: No `cpu_speed_factor`, no dispatch/context-switch overheads, no memory footprint metrics. CPU phases are non-preemptive (G3); equal-timestamp ties preserve FIFO insertion order (G9).
+- **Exact State Invariant (every instant)**:
+  `n == b + |core_queue| + |thread_queue| + n_io`, with `0 <= n <= K`, `0 <= b <= c`, `0 <= u <= T` (`thread_queue` waiters count inside `n <= K`, G1).
 
 ---
 
-## 5. Verification vs. Validation
+## 4. DES Invariants, Metrics (§5.3) & Experimental Grid (Tables 15, 16, 19, 22)
 
-- **Verification ("Are we building the system right?")**:
-  - Unit & integration tests for `LadderQueue` (including wraparound > `num_buckets * bucket_width`), `PriorityQueue`, `SequentialEventDispatcher`, `DistributedEventDispatcher`, and `BkSysCoEventLoop`.
-  - Event-trace assertions: monotonic timestamps, conservation of jobs (arrivals = completed + in-system + dropped), zero negative virtual-time deltas, state consistency.
-- **Validation ("Are we building the right system?")**:
-  - Analytical queueing baselines: verify simulator outputs converge to closed-form expectations (e.g., M/M/1, M/M/c, M/M/1/K, Jackson network / `docs/docs.pdf` Figure 1 feedback network) within statistical CIs.
-  - Behavioral sanity & sensitivity checks: verify Node.js `libuv` saturation & event-loop HoL blocking, Bun low-overhead native I/O scaling, and Java Loom carrier-thread pinning degradation match documented runtime mechanics.
+### DES Invariants
+1. **Strict Causality**: Dispatch events in non-decreasing `timestamp` order; raise on negative deltas or backward scheduling.
+2. **Virtual vs. Wall-Clock Time**: All system metrics use virtual time (`ms`); host `time.perf_counter()` measures simulator cost only.
+3. **Deterministic CRN Seeding**: Per-replication `SeedSequence(seed).spawn(4)` gives identical `(arrival, s1, d, s2)` streams across `EL`, `KT`, `VT`.
+4. **Warmup Trimming**: Discard transient `[0, warmup)` observations before computing steady-state metrics and 95% Student's-t CIs.
 
----
+### Metrics (§5.3)
+- **Primary**:
+  - `X` = requests **completed** in `[warmup, end_time]` / `window` (fixes overload undercounting).
+  - `E[r]`, `r_95` over the same completed set (`r = t_RESPONSE - t_REQUEST`).
+  - `P_rej` = `rejected / arrivals` within `[warmup, end_time]`.
+  - `U` = `busy_core_area / (c * window)`.
+- **Explanatory**: Time-weighted `E[n]`, `E[n_q_core]`, `E[n_q_thread]`, `E[n_io]`; completed-request `E[w_core]` (sum of phase 1 + phase 2 waits, G21) and `E[w_thread]` (`0` if unqueued).
 
-## 6. Critique Points for `docs/old_research.txt`
-
-Reference URL: `https://hackernoon.com/myth-vs-reality-real-world-runtime-performance-of-nodejs-deno-and-bun`  
-Use this article strictly as a **counter-example of flawed methodology** to contrast against our BkitEvsim study:
-
-1. **Unrealistic "Hello World" HTTP workload** — Trivial echo endpoints fail to exercise async I/O orchestration, backpressure, or mixed CPU/I/O contention.
-2. **Missing tail-latency percentiles** — Relying on averages or raw req/sec hides `p95`/`p99` tail spikes caused by queueing and blocking.
-3. **Lack of statistical rigor** — No warmup isolation, no independent replication counts, no confidence intervals, and no hypothesis testing.
-4. **Ignores queueing & concurrency mechanics** — Overlooks Head-of-Line (HoL) blocking on single-threaded event loops and `libuv` worker-pool saturation.
-5. **Omits Java Loom** — Evaluates JS runtimes only (Node.js, Deno, Bun) without comparing `M:N` virtual-thread architectures.
-6. **Conflates JIT micro-speed with architecture** — Attributes throughput differences solely to engine speed rather than scheduling, thread-pool, and I/O models.
-
----
-
-## 7. Environment & Compatibility Rules
-
-- **Windows Python Invocation**: Use `python` (Python 3.14.2). Do **NOT** use `python3`, which resolves to a broken Windows Store alias.
-- **`asyncio` Sandbox Constraint**:
-  - Pure-Python `SequentialEventDispatcher` and `DistributedEventDispatcher` (e.g., `apps.synchronous_sequential_app`) require no sockets and run in any environment, including restricted Windows sandboxes.
-  - `BkSysCoEventLoop` uses `asyncio.run(...)`, which creates a local loopback `socketpair` on Windows and fails with permission errors inside restricted sandboxes. Run `BkSysCoEventLoop` workloads (`apps.distributed_sequential_app`, `scenarios.coroutine_network_sim`) on **native Windows** (outside restricted sandbox) or **Ubuntu 24.04 LTS**.
-- **`Makefile` Portability**:
-  - `Makefile` defines `PYTHON ?= python`, `samples`, `scenario-coroutine`, `app-distributed`, `app-synchronous`, `run-apps`, and `clean`.
-  - Several targets use POSIX commands (`timeout`, `rm -rf`, `find`). On Windows PowerShell without MSYS2/Git Bash, invoke modules directly via `python -m <module>` or run `make` on Ubuntu 24.04 LTS. (Note: `Makefile` line 20 has a minor `@cho` typo in `help`.)
+### Constants & Experimental Grid
+- **Table 15 Constants**: `c = 4` (`EL: c = 1`), `T = 200` (`KT`), `K = 1000`, `E[s1] = E[s2] = 5 ms`, exponential distributions (G6), FIFO queues (G3).
+- **Table 19 Factors** (Baseline: `KT`, `f_IO = 0.5`, `rho_1 = 0.5`):
+  - `F1` mechanism: `EL`, `KT`, `VT`.
+  - `F2` `f_IO in {0.2, 0.5, 0.9, 0.99}` $\Rightarrow$ `E[d] in {2.5, 10, 90, 990} ms`.
+  - `F3` `rho_1 in {0.5, 0.9, 1.5, 3.0}` $\Rightarrow$ `lambda in {0.05, 0.09, 0.15, 0.30} req/ms` (`50, 90, 150, 300 req/s`).
+- **Full G14 Grid**: `48` configs $\times$ `30` replications = `1,440` runs (`end_time = 800,000 ms`, `warmup = 80,000 ms`), plus Table 22 `T`-sensitivity (`KT`, `f_IO = 0.99`, `rho_1 = 3.0`, `T in {50, 100, 200}`).
 
 ---
 
-## 8. 8-Agent Team Charter & Workflow
+## 5. Mandatory Verification (§10) & Validation (§11)
 
-| Agent | Core Responsibility |
-| :--- | :--- |
-| **Orchestrator Agent** | Coordinates overall project, manages `CHECKLIST.md`, assigns tasks, enforces approval gates and milestones. |
-| **Documentation Agent** | Synthesizes `docs/docs.pdf`, `docs/thread.html`, `docs/old_research.txt`, and codebase into `AGENTS.md` and keeps docs accurate. |
-| **Performance Evaluation Agent** | Designs the 10-step evaluation plan, metrics, workloads, analytical baselines, statistical analysis, and authors `report/REPORT.md`. |
-| **E2E Testing Agent** | Builds and runs verification & validation test suites (`LadderQueue`, dispatchers, causality, analytical baselines, E2E scenarios). |
-| **Coder Orchestration Agent** | Governs code quality, shared interfaces, DES invariants, framework bug fixes, and supervises the 3 runtime worker agents. |
-| **Nodejs Worker Agent** | Models, implements, and tests the **Node.js** DES architecture (event loop, micro/macrotasks, `libuv` pool) under Coder Orchestration. |
-| **Bun Worker Agent** | Models, implements, and tests the **Bun** DES architecture (multi-kernel-thread + native Zig/JSC I/O) under Coder Orchestration. |
-| **Java Loom Worker Agent** | Models, implements, and tests the **Java Loom** DES architecture (`M:N` virtual threads, `ForkJoinPool` carriers, pinning) under Coder Orchestration. |
-
-**Handoff Workflow**:
-1. Documentation & Orchestrator establish `AGENTS.md` and `CHECKLIST.md`; await user approval before execution phase.
-2. Coder Orchestration + E2E Testing fix verified framework defects (e.g., `LadderQueue` wraparound) and establish shared DES model contracts.
-3. Node.js, Bun, and Java Loom Workers implement runtime models cleanly adhering to DES invariants.
-4. E2E Testing + Performance Evaluation run V&V suites, factorial experiments, and statistical analysis, then compile `report/REPORT.md` and final walkthrough.
+- **Section 10 Verification**:
+  - `C1–C6c` (Tables 26–29, 30 reps): analytical expectations (`M/M/1/K`, `M/M/c/K`, Erlang B, `M/M/c`, `M/M/∞`, open-network `C6a–C6c`) inside 95% CI.
+  - Table 30 overload ceilings (`< 2%` error; `c=4, T=32, K=200, lambda=1 req/ms`): `EL -> X=0.1, U=1`; `VT -> X=0.4, U=1`; `KT -> X=0.4, U=1` (`E[d]=10, 40`) and **`X=0.16, U=0.4`** (`E[d]=190`).
+  - Exact conservation (`sent == completed + rejected + in_server`), `r == w_thread + w_core + s1 + d + s2` per request, and Little's Law `E[n] / (X * E[r]) in 1 ± 0.001`.
+  - Mechanism equivalences (same seed): `EL == VT(c=1)` and `KT(T >= K) == VT`.
+  - Table 11 deterministic hand-trace (`s1=s2=2, d=5, K=3`, arrivals `0, 1, 2.5, 3 ms`, req 4 `REJECT`): `EL` (`E[r]=9.8333, E[w_core]=0.8333`), `VT` (`9, 0`), `KT` (`11.1667, E[w_thread]=2.1667`).
+  - 2-dispatcher parity (`sequential` vs. `distributed_sequential`), monotonic `LadderQueue` timestamps, and slide `pe5` p. 4 Jackson network (`scenarios/queuing_network_async.py`: `I/O -> CPU -> Printer/Disk`, `lambda=4 job/s`, `E[r] ≈ 1.545 s`).
+- **Section 11 Validation (`V1–V5`, Table 34)**: Directional comparison against Kaeten & Lignitz (2026) and Choubey (2025) HackerNoon context. `ServerLP` and runner must support arbitrary `(c, T, K, E[s1], E[s2], E[d], lambda)` and deterministic `d` without code edits. Exclude out-of-design scenarios (`blocking_and_pinning`, `bursty_saturation`) and unsupported metrics from Phase 2 main results.
 
 ---
 
-## 9. Git & Commit Rules
+## 6. Copyright (`LICENSE` §3.9), Team Charter, Environment & Git
 
-- **Single Branch**: Work exclusively on `main`.
-- **Commit Format**: Commit at each completed milestone using `[TOPIC] - [DESCRIPTION]` (e.g., `[DOCS] - Clarify the documentation for the BkitEvsim framework.`).
-- **No Push**: **NEVER** run `git push`. The user handles pushing to the remote repository.
+- **Copyright Protection (`LICENSE` Restrictions (c))**: **NEVER remove or modify existing copyright headers** in any file (including new files). Document all professor-file modifications (`bkitevsim/queues/ladder_queue.py`, `bkitevsim/core/logical_coProcess.py`) in `CHANGELOG.md`, `report/REPORT.md`, and `temp/HANDOFF_*.md`.
+- **8-Agent Team + Fact-Check Agent (`PROMPT.md` Task 5)**:
+  - **Orchestrator**: Plans milestones, updates `CHECKLIST.md`, manages user approval gates.
+  - **Documentation**: Maintains `AGENTS.md`, `README.md`, `CHANGELOG.md`, and `temp/HANDOFF_*.md`.
+  - **Coder Orchestration**: Owns shared `bkitevsim/models/` interfaces, DES invariants, and reviews worker code.
+  - **EL Worker / KT Worker / VT Worker**: Implement and unit-test `EL`, `KT`, and `VT` behavior inside `ServerLP`.
+  - **E2E Testing**: Owns §10 verification (`C1–C6c`, Table 30, Table 11, Little's Law, equivalences, dispatchers) and `LadderQueue` tests.
+  - **Performance Evaluation**: Runs the 1,440-run grid, Table 22 `T`-sensitivity, §11 `V1–V5` validation, statistical analysis, and `report/REPORT.md`.
+  - **Fact-Check Agent**: Independently audits code, CSV/JSON/SVG artifacts, and `report/REPORT.md` against `docs/design/main.pdf`.
+- **Environment & Git**:
+  - Always use `python` on Windows (`python3` is a broken Store stub). `asyncio` (`BkSysCoEventLoop`) tests require native Windows (`BypassSandbox: true`) or Ubuntu 24.04 LTS.
+  - Commit locally on `main` at each milestone using `[TOPIC] - [DESCRIPTION]`; **NEVER** run `git push`. Put temporary handoff reports in gitignored `temp/`.
