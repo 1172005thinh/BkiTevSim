@@ -16,8 +16,8 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 | **2** | `[CORE]` | Coder Orchestration Agent | `ladder_queue.py`, `logical_coProcess.py`, `coroutine_network_sim.py`, `Makefile`, `README.md` | Done | Committed (`[CORE]`) |
 | **3** | `[RUNTIMES]` | Coder Orchestration Agent, Nodejs Worker Agent, Bun Worker Agent, Java Loom Worker Agent | `bkitevsim/runtimes/` (`models.py`, `base.py`, `nodejs.py`, `bun.py`, `java_loom.py`, `__init__.py`) | Done | Committed (`[RUNTIMES]`) |
 | **4** | `[SCENARIOS]` | Performance Evaluation Agent, Coder Orchestration Agent | `scenarios/async_benchmarks.py`, `scenarios/queuing_network_async.py` | Done | Committed (`[SCENARIOS]`) |
-| **5** | `[TEST]` | E2E Testing Agent | `tests/test_ladder_queue.py`, `test_core_dispatchers.py`, `test_coroutine_asyncio.py`, `test_analytical_validation.py`, `test_runtimes_e2e.py` | In Progress | Pending (`[TEST] - ...`) |
-| **6** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent, Orchestrator Agent | `benchmarks/run_experiments.py`, `report/data/`, `report/figures/`, `report/REPORT.md`, `report/README.md`, `CHANGELOG.md` | Not Started | Pending (`[REPORT] - ...`) |
+| **5** | `[TEST]` | E2E Testing Agent | `tests/test_ladder_queue.py`, `test_core_dispatchers.py`, `test_coroutine_asyncio.py`, `test_analytical_validation.py`, `test_runtimes_e2e.py` | Done | Committed (`[TEST]`) |
+| **6** | `[REPORT]` | Performance Evaluation Agent, Documentation Agent, Orchestrator Agent | `benchmarks/run_experiments.py`, `report/data/`, `report/figures/`, `report/REPORT.md`, `report/README.md`, `CHANGELOG.md` | In Progress | Pending (`[REPORT] - ...`) |
 
 ---
 
@@ -109,16 +109,16 @@ This checklist tracks all 6 milestones of the **BkitEvsim Asynchronous Runtime P
 - **Objective:** Build an automated verification and validation suite covering queue invariants, core sync/coroutine dispatchers, analytical queuing-theory bounds, and full E2E runtime/scenario execution.
 
 #### Deliverables
-- [ ] `tests/test_ladder_queue.py` — Unit and property tests for `LadderQueue` (strict timestamp ordering, modulo wraparound edge cases, empty/dequeue behavior, large-scale random insert/pop parity against `PriorityQueue`).
-- [ ] `tests/test_core_dispatchers.py` — Unit/integration tests for `SequentialEventDispatcher`, `BkSysLogicalProcess`, `Simulation`, and event delivery invariants.
-- [ ] `tests/test_coroutine_asyncio.py` — Tests for `BkSysCoLogicalProcess` (`wait_for` pending buffer, `TIMEOUT_ERROR`, `create_future`, `alive_lps`, `context_switches`, multi-LP coroutine coordination).
-- [ ] `tests/test_analytical_validation.py` — Analytical validation tests comparing simulation outputs against closed-form queuing theory (Little's Law $L = \lambda W$, M/M/1 and M/M/c utilization/sojourn expectations, and multi-stage Jackson network conservation checks).
-- [ ] `tests/test_runtimes_e2e.py` — End-to-end tests exercising Node.js, Bun, and Java Loom runtime models across all 4 workloads in `scenarios/async_benchmarks.py` and `scenarios/queuing_network_async.py`.
+- [x] `tests/test_ladder_queue.py` — Unit and property tests for `LadderQueue` (strict timestamp ordering, modulo wraparound edge cases, empty/dequeue behavior, large-scale random insert/pop parity against `PriorityQueue`).
+- [x] `tests/test_core_dispatchers.py` — Unit/integration tests for `SequentialEventDispatcher`, `BkSysLogicalProcess`, `Simulation`, and event delivery invariants.
+- [x] `tests/test_coroutine_asyncio.py` — Tests for `BkSysCoLogicalProcess` (`wait_for` pending buffer, `TIMEOUT_ERROR`, `create_future`, `alive_lps`, `context_switches`, multi-LP coroutine coordination).
+- [x] `tests/test_analytical_validation.py` — Analytical validation tests comparing simulation outputs against closed-form queuing theory (Little's Law $L = \lambda W$, M/M/1 and M/M/c utilization/sojourn expectations, and multi-stage Jackson network conservation checks).
+- [x] `tests/test_runtimes_e2e.py` — End-to-end tests exercising Node.js, Bun, and Java Loom runtime models across all 4 workloads in `scenarios/async_benchmarks.py` and `scenarios/queuing_network_async.py`.
 
 #### Verification Gate
-- [ ] Full test suite (`python -m pytest` or `python -m unittest`) passes with 0 failures and no skipped/relaxed assertions on core invariants.
-- [ ] Analytical validation confirms Little's Law and queuing bounds within defined statistical tolerance.
-- [ ] Commit Milestone 5 changes locally on `main` using `[TEST] - <description>`.
+- [x] Full test suite (`30` sandboxed + `6` coroutine/asyncio = `36/36` tests) and all 3 sample apps (`synchronous_sequential_app`, `distributed_sequential_app`, `coroutine_network_sim`) pass with 0 failures and no skipped/relaxed assertions.
+- [x] Analytical validation confirms Little's Law and queuing bounds within defined statistical tolerance.
+- [x] Commit Milestone 5 changes locally on `main` using `[TEST] - <description>`.
 
 ---
 
